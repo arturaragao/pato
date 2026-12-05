@@ -1,4 +1,4 @@
-// Banco CBR app 1.0.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.0.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -6658,10 +6658,7 @@ function ofTexto(){
   return off?`offline · ${n} ${p}`:n?`sincronizando · ${n} ${p}`:'';
 }
 function ofPinta(){
-  const t=ofTexto();let el=document.getElementById('pato_off');
-  if(!t){el?.remove();return}
-  if(!el){el=document.createElement('div');el.id='pato_off';el.className='pato-off';el.setAttribute('role','status');document.body.appendChild(el)}
-  if(el.textContent!==t)el.textContent=t;
+  document.getElementById('pato_off')?.remove();
 }
 function ofPintaBtn(){
   const b=document.getElementById('of_btn');if(!b)return;

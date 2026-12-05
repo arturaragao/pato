@@ -22,10 +22,7 @@ function ofTexto(){
   return off?`offline · ${n} ${p}`:n?`sincronizando · ${n} ${p}`:'';
 }
 function ofPinta(){
-  const t=ofTexto();let el=document.getElementById('pato_off');
-  if(!t){el?.remove();return}
-  if(!el){el=document.createElement('div');el.id='pato_off';el.className='pato-off';el.setAttribute('role','status');document.body.appendChild(el)}
-  if(el.textContent!==t)el.textContent=t;
+  document.getElementById('pato_off')?.remove();
 }
 function ofPintaBtn(){
   const b=document.getElementById('of_btn');if(!b)return;
