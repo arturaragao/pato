@@ -77,7 +77,7 @@ test('1.45: Salvo e sincronizacao ficam na mesma linha do titulo, inclusive no c
   assert.match(css,/@media\(max-width:520px\)[\s\S]*?\.hr\{gap:6px;min-width:0\}/);
 });
 
-test('1.60.0: aba Questões abre no tema escuro e demais abas no tema claro por padrão',()=>{
+test('Pato 1.1.7 (substitui 1.60.0 do Radio): todas as abas, inclusive Questões, abrem no claro por padrão',()=>{
   const vm=require('node:vm');
   const app=ler('app.js');
   const i0=app.indexOf('// ===== tema claro/escuro ====='),i1=app.indexOf('// ===== persistência:',i0);
@@ -96,7 +96,7 @@ test('1.60.0: aba Questões abre no tema escuro e demais abas no tema claro por 
   }
   for(const t of ['questoes','quiz','fim']){
     ctx.tela=t;ctx.aplicaTema();
-    assert.equal(doc.documentElement.dataset.theme,'dark',`aba ${t} deve abrir no escuro por padrão`);
+    assert.equal(doc.documentElement.dataset.theme,'light',`aba ${t} deve abrir no claro no Pato`);
   }
   ctx.tela='notas';ctx.aplicaTema();
   assert.equal(doc.documentElement.dataset.theme,'light','sair de Questões volta ao claro');

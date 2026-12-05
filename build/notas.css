@@ -415,3 +415,12 @@ main:has(.nt.larga){max-width:100%}
   .nt-barra button{min-width:30px;min-height:32px;padding:0 5px;font-size:.9rem}
   .nt-topo.nt-oculta{transform:translateY(-100%);opacity:0;pointer-events:none}
 }
+/* 1.1.7: barra das Notas mais fina (botoes compactos ~28px) */
+.nt-topo{padding:1px 0;margin-bottom:2px;gap:4px}
+.nt-topo .b{padding:2px 8px;min-height:28px}
+.nt-barra button{min-width:28px;min-height:28px;padding:0 6px}
+@media(max-width:600px){
+  .nt-topo{padding:1px 0}
+  .nt-topo .b{padding:0;min-width:28px;min-height:28px}
+  .nt-barra button{min-width:28px;min-height:28px;padding:0 4px}
+}

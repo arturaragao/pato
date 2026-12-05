@@ -1,4 +1,4 @@
-// Banco CBR app 1.1.6 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.1.7 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -7013,7 +7013,7 @@ rebuildSrs();
 
 // ===== tema claro/escuro =====
 function aplicaTema(){const t=cfg.tema||'auto',r=document.documentElement;r.style.setProperty('--fs',(cfg.fs||93)/100);
-  r.dataset.theme=t==='claro'?'light':t==='escuro'?'dark':(tela==='questoes'||tela==='quiz'||tela==='fim'?'dark':'light');
+  r.dataset.theme=t==='claro'?'light':t==='escuro'?'dark':'light';
   const b=$('#tg');if(b){b.textContent=t==='auto'?'◐':t==='claro'?'☀':'☾';b.title=b.ariaLabel='Tema: '+t}}
 function ciclaTema(){cfg.tema={auto:'claro',claro:'escuro',escuro:'auto'}[cfg.tema||'auto'];saveL('pato_tema',cfg.tema);aplicaTema();persist()}
 try{const lt=localStorage.getItem('pato_tema');if(lt)cfg.tema=JSON.parse(lt)}catch(e){}
