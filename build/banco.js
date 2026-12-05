@@ -1,3 +1,5 @@
+// Pato: o módulo PersonalRad (personalrad.js) não entra no build; versão neutra para quem ainda consulta as estatísticas.
+function prStats(q){return (q&&q.pr_stats&&typeof q.pr_stats==='object')?q.pr_stats:{}}
 // ===== aba Banco (app): igual ao Notion — todas as questões numeradas, em toggle =====
 let bq='',bf={a:'',d:'',s:'',c:'',p:''},bAbertos=new Set(),bLim=150;
 const recente=q=>q.origem==='extensao'&&q.chegou&&Date.now()-Date.parse(q.chegou)<7*864e5;
