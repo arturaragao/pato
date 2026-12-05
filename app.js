@@ -1,4 +1,4 @@
-// Banco CBR app 1.1.3 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.1.4 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -8742,7 +8742,7 @@ function vFcStudy(){
   const lbl=g=>fcNext(s,g,inRe).lb,av=fcAv[id],edAv=fcAvEdit&&fcAvEdit.id===id,meta=fcMeta(c);
   const imgsF=fcImgsHtml(c.fi),imgsV=fcImgsHtml(c.vi);
   const rodInfo=fq.shown?(meta.fonte||''):'';   // Pato: só a fonte, curta, e só no verso (nada que entregue a resposta)
-  const avHtml=`<div class="fcard-rod">${rodInfo?`<span class="mut" style="font-size:.68rem;opacity:.8">Fonte: ${esc(rodInfo)}</span>`:'<span></span>'}<div class="fc-av"><button type="button" class="ok ${av?.voto===1?'on':''}" aria-label="Gostei do cartão" aria-pressed="${av?.voto===1}" title="Gostei" onclick="fcAvVota(1)">👍</button><button type="button" class="bad ${av?.voto===-1?'on':''}" aria-label="Não gostei do cartão" aria-pressed="${av?.voto===-1}" title="Não gostei" onclick="fcAvVota(-1)">👎</button></div></div>${av?.voto===-1&&!edAv?`<div class="fc-av-mot mut">${av.motivo?`Motivo: ${esc(av.motivo)}`:'Marcado como não gostei'} <button type="button" class="fc-av-ed" onclick="fcAvEditar()">Editar motivo</button></div>`:''}${edAv?`<div class="fc-av-box"><input id="fc_av_txt" placeholder="O que não gostou?" value="${esc(fcAvEdit.txt)}" oninput="fcAvEdit.txt=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();fcAvSalva()}else if(event.key==='Escape'){event.preventDefault();fcAvCancela()}"><div class="row" style="margin-top:6px"><button type="button" class="b" style="padding:5px 12px;font-size:.82rem" onclick="fcAvSalva()">Salvar</button><button type="button" class="b s" style="padding:5px 12px;font-size:.82rem" onclick="fcAvCancela()">Cancelar</button></div></div>`:''}`;
+  const avHtml=`<div class="fcard-rod">${rodInfo?`<span class="mut" style="font-size:.68rem;opacity:.8">Fonte: ${esc(rodInfo)}</span>`:'<span></span>'}${fq.shown?'<button type="button" class="fc-frente" title="Voltar a mostrar só a frente (sem registrar nota)" aria-label="Voltar à frente" style="margin-left:auto;padding:2px 9px;font-size:.74rem;opacity:.7;border-radius:99px;border:1px solid var(--bd);background:transparent;color:inherit;cursor:pointer" onclick="fq.shown=false;render()">↺ Frente</button>':''}<div class="fc-av" style="${fq.shown?'margin-left:0':''}"><button type="button" class="ok ${av?.voto===1?'on':''}" aria-label="Gostei do cartão" aria-pressed="${av?.voto===1}" title="Gostei" onclick="fcAvVota(1)">👍</button><button type="button" class="bad ${av?.voto===-1?'on':''}" aria-label="Não gostei do cartão" aria-pressed="${av?.voto===-1}" title="Não gostei" onclick="fcAvVota(-1)">👎</button></div></div>${av?.voto===-1&&!edAv?`<div class="fc-av-mot mut">${av.motivo?`Motivo: ${esc(av.motivo)}`:'Marcado como não gostei'} <button type="button" class="fc-av-ed" onclick="fcAvEditar()">Editar motivo</button></div>`:''}${edAv?`<div class="fc-av-box"><input id="fc_av_txt" placeholder="O que não gostou?" value="${esc(fcAvEdit.txt)}" oninput="fcAvEdit.txt=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();fcAvSalva()}else if(event.key==='Escape'){event.preventDefault();fcAvCancela()}"><div class="row" style="margin-top:6px"><button type="button" class="b" style="padding:5px 12px;font-size:.82rem" onclick="fcAvSalva()">Salvar</button><button type="button" class="b s" style="padding:5px 12px;font-size:.82rem" onclick="fcAvCancela()">Cancelar</button></div></div>`:''}`;
   if(typeof setTimeout==='function'&&typeof document!=='undefined')setTimeout(()=>{const g=document.querySelector('.qnav .qgrid'),cur=g?.querySelector('.qn.cur');if(g&&cur)g.scrollTop=Math.max(0,cur.offsetTop-g.offsetTop-4)},0);
   const barra=fcBarra();
   return `<div class="fcbar"><div class="fcbar-esq"><button class="b s" onclick="go('fc','lista')">Sair (Esc)</button>${barra||(fq.titulo?`<span class="pill">${esc(fq.titulo)}</span>`:'')}</div><button class="b s" onclick="fcEncerra()">Encerrar bloco</button></div>
@@ -9609,6 +9609,13 @@ if(typeof responder==='function'){responder=qFixaScroll(responder);escolher=qFix
 
 
 // ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
+// Pato nao embute personalrad.js/foco.js: as telas de questao chamam estas funcoes (opcionais); sem elas o clique em Certeza/Duvida/Chute quebrava (ReferenceError em vQuiz).
+function prAvisoBloco(){return ''}
+function prProvaBloco(){return ''}
+function prDadosBloco(){return ''}
+function prTagsBloco(){return ''}
+function vFoco(){return ''}
+
 const PATO_AREAS_SUG = [
   'Patologia Geral', 'Ginecopatologia', 'Mama', 'Gastrointestinal',
   'Dermatopatologia', 'Hematopatologia', 'Neuropatologia', 'Uropatologia',
@@ -9740,6 +9747,7 @@ function ptQAtualizaEmMemoria(listaBruta) {
   window.QUESTOES = listaBruta.map(dec);
   Q = window.QUESTOES;
   QID = Object.fromEntries(Q.map((q) => [q.id, q]));
+  Q.forEach(aplicaEd);   // mesmo preparo do carregamento: sem isso falta q._a/_x/_d e a tela de questao quebra (AREA_BY[undefined])
   if (typeof recalc === 'function') recalc();
 }
 

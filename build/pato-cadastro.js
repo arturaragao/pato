@@ -1,4 +1,11 @@
 // ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
+// Pato nao embute personalrad.js/foco.js: as telas de questao chamam estas funcoes (opcionais); sem elas o clique em Certeza/Duvida/Chute quebrava (ReferenceError em vQuiz).
+function prAvisoBloco(){return ''}
+function prProvaBloco(){return ''}
+function prDadosBloco(){return ''}
+function prTagsBloco(){return ''}
+function vFoco(){return ''}
+
 const PATO_AREAS_SUG = [
   'Patologia Geral', 'Ginecopatologia', 'Mama', 'Gastrointestinal',
   'Dermatopatologia', 'Hematopatologia', 'Neuropatologia', 'Uropatologia',
@@ -130,6 +137,7 @@ function ptQAtualizaEmMemoria(listaBruta) {
   window.QUESTOES = listaBruta.map(dec);
   Q = window.QUESTOES;
   QID = Object.fromEntries(Q.map((q) => [q.id, q]));
+  Q.forEach(aplicaEd);   // mesmo preparo do carregamento: sem isso falta q._a/_x/_d e a tela de questao quebra (AREA_BY[undefined])
   if (typeof recalc === 'function') recalc();
 }
 
