@@ -1,4 +1,4 @@
-// Banco CBR app 1.1.4 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.1.5 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -10061,6 +10061,27 @@ if (typeof document !== 'undefined') {
   }, true);
 }
 
+// Pato 1.1.5: se uma tela der erro, mostra aviso em vez de deixar a tela anterior parada (causa da confusão Flashcards × Questões).
+(function(){
+  if(typeof render!=='function'||render.__protegido)return;
+  const r0=render;
+  render=function(){
+    try{return r0.apply(this,arguments)}
+    catch(e){
+      console.error('Erro ao desenhar a tela',tela,e);
+      const el=document.getElementById('app');
+      if(el){
+        const prim=(typeof tabsOrdenadas==='function'&&tabsOrdenadas()[0]?.[0])||'';
+        el.innerHTML=`<div class="card" style="max-width:520px;margin:24px auto;text-align:center"><h3>Esta tela deu erro</h3>
+<p class="mut" style="font-size:.85rem">Nada foi perdido. Volte e tente de novo; se repetir, avise o Artur.</p>
+<p class="mut" style="font-size:.72rem;opacity:.7;word-break:break-word">${String(e&&e.message||e).replace(/[<>&]/g,'')}</p>
+<div class="row" style="justify-content:center">${prim?`<button class="b" onclick="go('${prim}')">Voltar ao início</button>`:''}<button class="b s" onclick="location.reload()">Recarregar</button></div></div>`;
+      }
+      setTimeout(()=>{throw e},0);   // continua visível como erro (testes e diagnóstico)
+    }
+  };
+  render.__protegido=true;
+})();
 
 // ===== Reordenar cartões arrastando (pedido do Artur, 22/10/2026) =====
 // Segurar ~400 ms num cartão (mouse ou toque) e arrastar para onde quiser; a ordem fica em cfg.ordemCartoes[aba]
