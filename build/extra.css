@@ -214,3 +214,14 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
 .pt-img-it{position:relative;border:1px solid var(--bd);border-radius:8px;overflow:hidden;background:var(--card2)}
 .pt-img-it img{display:block;height:76px;width:auto;max-width:140px;object-fit:cover}
 .pt-img-it button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.72);color:#fff;border:0;border-radius:99px;width:20px;height:20px;line-height:1;cursor:pointer;font-size:.75rem}
+
+/* 1.1.2: computador (>=1000px): cabecalho em uma fileira so (marca, abas, estado e botoes) */
+@media(min-width:1000px){
+  header{display:flex;align-items:center;gap:20px;min-height:56px;box-sizing:border-box;padding:calc(8px + env(safe-area-inset-top,0px)) max(16px,calc((100% - 960px)/2)) 8px}
+  header .hb{display:contents}
+  header .brand{order:0}
+  header nav{order:1;flex:1 1 0;min-width:0;margin:0}
+  header nav button{margin-bottom:0;padding:7px 14px}
+  header .hr{order:2;margin-left:auto}
+  header .rd-topo{order:3}
+}
