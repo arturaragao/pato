@@ -1,0 +1,134 @@
+// Service worker do Banco CBR: guarda o app para abrir sem internet e serve as imagens (./img/<arquivo>)
+// lendo do repositório privado com a chave do aparelho. Imagem vista uma vez fica no aparelho.
+const VERSAO = "pato-1.0.0";
+const APP = ["./", "./index.html", "./shim.js", "./app.js", "./vendor/tiptap.js", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-mask.png", "./apple-touch-icon.png"];
+const REPO = "arturaragao/pato-dados";
+let pausaAte = 0;
+const encPath = (nome) => String(nome || "").replace(/^\/+/, "").split("/").filter(Boolean).map(encodeURIComponent).join("/");
+function esperaLimite(r) {
+  const ra = r.headers?.get?.("retry-after");
+  if (ra) {
+    const seg = Number(ra); if (Number.isFinite(seg) && seg > 0) return seg * 1000;
+    const dt = Date.parse(ra); if (Number.isFinite(dt) && dt > Date.now()) return dt - Date.now();
+  }
+  const rst = Number(r.headers?.get?.("x-ratelimit-reset") || 0);
+  if (Number.isFinite(rst) && rst > 0) { const ms = rst * 1000 - Date.now() + 1000; if (ms > 0) return ms; }
+  return 60000;
+}
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(APP)).catch(() => {})); self.skipWaiting(); });
+self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => (k.startsWith("pato-v") || /^pato-\d/.test(k)) && k !== VERSAO).map((k) => caches.delete(k))))); self.clients.claim(); });
+async function token() { const c = await caches.open("pato-cfg"); const r = await c.match("./__token"); return r ? r.text() : ""; }
+async function authProxy() { try { const c = await caches.open("pato-cfg"); const r = await c.match("./__auth"); return r ? r.json() : null; } catch (e) { return null; } }
+// 1.79 (cota do GitHub): imagem fora da API REST. Cache-first permanente com UMA chave canônica (NFC, sem query); ausente: (a) servidor local do PC
+// (scripts/servidor_local.py, 127.0.0.1:8765, detectado em 300 ms), (b) raw.githubusercontent.com com a chave, (c) API contents só como último recurso, com orçamento por hora.
+const PORTA_LOCAL = 8765, ORCAMENTO_API_HORA = 300;
+let localAte = 0, localOk = false, rawBloqueadoAte = 0, apiUsos = [];
+async function servidorLocal() {
+  if (Date.now() < localAte) return localOk;
+  try { const r = await fetch(`http://127.0.0.1:${PORTA_LOCAL}/saude`, { cache: "no-store", signal: AbortSignal.timeout(300) }); localOk = r.ok; } catch (e) { localOk = false; }
+  localAte = Date.now() + (localOk ? 600000 : 120000);
+  return localOk;
+}
+function orcamentoApi() { const h = Date.now() - 3600000; apiUsos = apiUsos.filter((t) => t > h); return apiUsos.length < ORCAMENTO_API_HORA; }
+const chaveImg = (nome) => "./img/" + encPath(String(nome || "").normalize("NFC"));
+async function buscaImagem(nome, tk, auth) {
+  const nomes = [...new Set([nome.normalize("NFC"), nome, nome.normalize("NFD")])];
+  if (await servidorLocal()) {
+    for (const nm of nomes) {
+      try { const r = await fetch(`http://127.0.0.1:${PORTA_LOCAL}/imagens/${encPath(nm)}`, { cache: "no-store" }); if (r.ok) return r; } catch (e) { break; }
+    }
+  }
+  if (Date.now() >= rawBloqueadoAte) {
+    for (const nm of nomes) {
+      let r;
+      if (auth?.url && auth?.session && !tk) {
+        try { r = await fetch(`${auth.url}/gh-raw/pato/imagens/${encPath(nm)}`, { headers: { Authorization: "Bearer " + auth.session } }); }
+        catch (e) { rawBloqueadoAte = Date.now() + 600000; break; }
+      } else {
+        try { r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/imagens/${encPath(nm)}`, tk ? { headers: { Authorization: "token " + tk } } : {}); }
+        catch (e) { rawBloqueadoAte = Date.now() + 600000; break; }   // CORS/rede: não insiste por 10 min
+      }
+      if (r.ok) return r;
+      if (r.status === 429 || r.status === 403) { pausaAte = Math.max(pausaAte, Date.now() + esperaLimite(r)); return r; }
+      if (r.status !== 404) break;
+    }
+  }
+  if (!tk && !(auth?.url && auth?.session)) return new Response("", { status: 401 });
+  if (!orcamentoApi()) return new Response("", { status: 429 });
+  let r = null;
+  for (const nm of nomes) {
+    apiUsos.push(Date.now());
+    if (auth?.url && auth?.session && !tk) {
+      r = await fetch(`${auth.url}/gh/pato/contents/imagens/${encPath(nm)}`, { headers: { Authorization: "Bearer " + auth.session, Accept: "application/vnd.github.raw" } });
+    } else {
+      r = await fetch(`https://api.github.com/repos/${REPO}/contents/imagens/${encPath(nm)}`, { headers: { Authorization: "Bearer " + tk, Accept: "application/vnd.github.raw" } });
+    }
+    if (r.status === 403 || r.status === 429) {
+      if (r.status === 429 || r.headers?.get?.("x-ratelimit-remaining") === "0" || r.headers?.get?.("retry-after")) pausaAte = Math.max(pausaAte, Date.now() + esperaLimite(r));
+      return r;
+    }
+    if (r.status !== 404) break;
+  }
+  return r;
+}
+async function imagem(req, nome) {
+  const cache = await caches.open("pato-img"), chave = chaveImg(nome);
+  const ext = nome.split(".").pop().toLowerCase();
+  const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", avif: "image/avif" };
+  let hit = await cache.match(chave);
+  if (!hit) { hit = await cache.match(req); if (hit && hit.ok) cache.put(chave, hit.clone()).catch(() => {}); }   // cópia antiga com outra chave: migra uma vez
+  if (hit && hit.ok) {
+    const esperado = MIME[ext], ct = (hit.headers?.get?.("content-type") || "").toLowerCase();
+    if (esperado && !ct.startsWith(esperado)) {
+      const b0 = await hit.blob();
+      if (b0.size && !/text\/html|application\/json/i.test(b0.type || "")) {
+        const resp = new Response(b0, { headers: { "Content-Type": esperado } });
+        cache.put(chave, resp.clone()).catch(() => {});
+        return resp;
+      }
+    } else {
+      return hit;
+    }
+  }
+  if (pausaAte > Date.now()) return new Response("", { status: 429 });
+  const [tk, auth] = await Promise.all([token(), authProxy()]);
+  const r = await buscaImagem(nome, tk, auth);
+  if (!r || !r.ok) return new Response("", { status: r ? r.status : 404 });
+  pausaAte = 0;
+  const b = await r.blob();
+  if (!b.size || /text\/html|application\/json/i.test(b.type || "")) return new Response("", { status: 404 });
+  const tipo = MIME[ext] || b.type || "image/jpeg";
+  const resp = new Response(b, { headers: { "Content-Type": tipo } });
+  cache.put(chave, resp.clone()); return resp;
+}
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (u.origin !== location.origin) return;
+  const m = u.pathname.match(/\/img\/(.+)$/);
+  if (m) {
+    let nm = m[1]; try { nm = decodeURIComponent(nm); } catch (e2) {}
+    return e.respondWith(imagem(e.request, nm));
+  }
+  if (e.request.method !== "GET") return;
+  if (u.pathname.endsWith("/versao.txt")) return;   // sempre da rede (confere versão nova)
+  // app: abre na hora com a cópia do aparelho e baixa a versão nova por trás (pedido do Artur, 23/10/2026: abrir rápido no celular).
+  // Se a página mudou, avisa o app ("Versão nova do app pronta · Atualizar"). Sem cópia: rede (e cópia se o GitHub falhar).
+  e.respondWith((async () => {
+    const vReq = u.searchParams.get("v"), vIgual = !vReq || VERSAO === "pato-" + vReq;
+    const cache = await caches.open(VERSAO), hit = await cache.match(e.request) || (vIgual ? await cache.match(e.request, { ignoreSearch: true }) : null) || (e.request.mode === "navigate" ? await cache.match("./index.html", { ignoreSearch: true }) : null);   // ./?pagina=<id> e ?v= (mesma versão) abrem com a cópia do app
+    const rede = fetch(e.request.url, { cache: "no-cache", ...(hit || !AbortSignal.timeout ? {} : { signal: AbortSignal.timeout(10000) }) }).then(async (r) => {
+      if (r.ok) {
+        const pagina = e.request.mode === "navigate";
+        if (pagina && hit) {
+          const [a, b] = await Promise.all([hit.clone().text(), r.clone().text()]);
+          await cache.put(e.request, r.clone());
+          if (a !== b) (await self.clients.matchAll()).forEach((c) => c.postMessage("pato-nova"));
+        } else await cache.put(e.request, r.clone());
+      }
+      return r;
+    });
+    if (hit) { e.waitUntil(rede.catch(() => {})); return hit; }
+    return rede.then((r) => r.ok ? r : caches.match(e.request, { ignoreSearch: true }).then((c) => c || r))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }));
+  })());
+});

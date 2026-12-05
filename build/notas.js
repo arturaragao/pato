@@ -1,0 +1,2109 @@
+// Radio 1.48: editor e navegação; persistência exclusivamente pela API SyncNotas.
+const ntCtx=()=>({ed:null,el:null,timer:null,shown:null,sujo:false,posImg:null,alvo:null,barra:null,buscaEl:null,grupoArrasto:null});
+const NT={...ntCtx(),sync:null};
+let NP=null;
+// 1.79: vai-e-vem entre páginas inteiras. pilha/fut = lugares já visitados {pagina,scroll,foco}; seq = posição no history do navegador (pushState {ntSeq}).
+const NTN={pilha:[],fut:[],seq:0,ign:[]};   // ign: popstates que nós mesmos provocamos (history.go depois de já ter restaurado)
+try{NTN.seq=Number(history.state?.ntSeq)||0}catch(e){}
+// últimas páginas abertas, já com o doc em memória: voltar a elas não lê disco nem rede (valem enquanto o índice diz que são a mesma versão)
+const ntMem=new Map();
+function ntMemGuarda(id,p){if(!id||!p?.doc)return;ntMem.delete(id);ntMem.set(id,p);while(ntMem.size>5)ntMem.delete(ntMem.keys().next().value)}
+function ntMemPega(id){const p=ntMem.get(id);if(!p)return null;const m=pgAcharMeta(id);return m&&String(m.atualizado||'')===String(p.atualizado||'')?p:null}
+const NT_ABERTOS='pato_nt_abertos',NT_COR='pato_nt_cor',NT_LAT='pato_nt_lat',NT_COR_PAD='pato_nt_cor_padrao',NT_LATW='pato_nt_latw',NT_PT_FECHADAS='pato_nt_pastas_fechadas';
+
+// ===== Funções puras: documento <-> blocos, migração das notas antigas =====
+const ntNovoId=()=>'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+// Tira atributos nulos para comparar conteúdo sem falsos "alterados" (o editor preenche atributos padrão).
+function ntCanon(n){
+  if(Array.isArray(n))return n.map(ntCanon);
+  if(!n||typeof n!=='object')return n;
+  const o={};for(const k of Object.keys(n).sort()){
+    const v=n[k];if(v===null||v===undefined)continue;
+    if(k==='attrs'){const a=ntCanon(v);if(Object.keys(a).length)o.attrs=a;continue}
+    if(k==='marks'&&!v.length)continue;
+    o[k]=ntCanon(v);
+  }return o;
+}
+const ntIgual=(a,b)=>JSON.stringify(ntCanon(a))===JSON.stringify(ntCanon(b));
+// doc do editor -> blocos. `anteriores` = blocos já salvos: bloco igual ao anterior mantém `atualizado` (e a forma salva).
+function ntBlocos(doc,anteriores,agora=new Date().toISOString()){
+  const ant=new Map((anteriores||[]).map(b=>[b.id,b])),vistos=new Set();
+  return (doc?.content||[]).map(n=>{
+    let id=n.attrs?.id;if(!id||vistos.has(id)){id=ntNovoId();n={...n,attrs:{...n.attrs,id}}}
+    vistos.add(id);const a=ant.get(id);
+    return a&&ntIgual(a.conteudo,n)?a:{id,atualizado:agora,conteudo:n};
+  });
+}
+// blocos -> doc do editor (sempre com pelo menos um parágrafo).
+function ntDocumento(blocos){return {type:'doc',content:(blocos||[]).length?blocos.map(b=>b.conteudo):[{type:'paragraph'}]}}
+
+const ntLsLista=k=>{try{const b=JSON.parse(localStorage.getItem(k)||'null');return Array.isArray(b)?b:null}catch(e){return null}};
+const ntPaginas=()=>{const est=SyncNotas.estado(),ab=est.abertas||{};return est.paginas.map(p=>({...ab[p.id],...p,...(NT.pagina===p.id&&NT.paginaDados?NT.paginaDados:{}),...(NP?.pagina===p.id&&NP.paginaDados?NP.paginaDados:{})}))};
+const ntPaginasMeta=()=>(SyncNotas.paginasMeta?SyncNotas.paginasMeta():ntPaginas()).map(p=>NT.pagina===p.id&&NT.paginaDados?{...p,titulo:NT.paginaDados.titulo,pasta:NT.paginaDados.pasta,ordem:NT.paginaDados.ordem,fixada:NT.paginaDados.fixada,larga:NT.paginaDados.larga}:p);
+const ntPastas=()=>Array.isArray(SM.d?.notasPaginas?.pastas)?SM.d.notasPaginas.pastas:[];
+const ntPastaDa=p=>ntPastas().some(f=>f.id===p.pasta)?p.pasta:'';
+const pgAchar=id=>ntPaginas().find(p=>p.id===id);
+const pgAcharMeta=id=>ntPaginasMeta().find(p=>p.id===id);
+const ntPgOrdem=(a,b)=>(Number(a.ordem)||0)-(Number(b.ordem)||0)||String(a.id).localeCompare(String(b.id));
+const ntPaginaLarga=()=>!!(NT.pagina&&!NT.prel&&!NT.laudos&&(NT.paginaDados?.larga??pgAcharMeta(NT.pagina)?.larga));
+const ntPaginaAtlas=()=>{if(!NT.pagina||NT.prel||NT.laudos)return false;const pid=NT.paginaDados?.pasta??pgAcharMeta(NT.pagina)?.pasta;if(!pid)return false;return (ntPastas().find(f=>f.id===pid)?.titulo||'').trim().toLowerCase()==='atlas'};
+const ntAplicaLargura=()=>{const el=document.querySelector('.nt');if(!el)return;el.classList.toggle('larga',ntPaginaLarga());el.classList.toggle('atlas',ntPaginaAtlas())};
+
+// Texto antigo (1.37/1.38) -> blocos do editor: "- "/"• " listas, "> " toggles (recuo = dentro), "[img:arquivo]" imagem, resto parágrafos.
+const ntRecuo=l=>/^[ \t]*/.exec(l)[0].replace(/\t/g,'  ').length;
+const ntTxt=s=>s?[{type:'text',text:s}]:undefined;
+const ntPar=s=>({type:'paragraph',...(s?{content:ntTxt(s)}:{})});
+function ntParse(lin){
+  const out=[];let i=0;
+  while(i<lin.length){
+    const l=lin[i];if(!l.trim()){i++;continue}
+    const base=ntRecuo(l);let m;
+    const filhos=()=>{let j=i+1;while(j<lin.length&&(!lin[j].trim()||ntRecuo(lin[j])>base))j++;while(j>i+1&&!lin[j-1].trim())j--;const f=lin.slice(i+1,j);i=j;return f};
+    if((m=/^\s*>(?: (.*))?$/.exec(l))){
+      const f=ntParse(filhos());
+      out.push({type:'details',content:[{type:'detailsSummary',...(m[1]?.trim()?{content:ntTxt(m[1].trim())}:{})},{type:'detailsContent',content:f.length?f:[ntPar('')]}]});continue;
+    }
+    if((m=/^\s*[-•](?:\s+(.*))?$/.exec(l))){
+      const item={type:'listItem',content:[ntPar((m[1]||'').trim()),...ntParse(filhos())]},u=out[out.length-1];
+      if(u?.type==='bulletList')u.content.push(item);else out.push({type:'bulletList',content:[item]});continue;
+    }
+    if((m=/^\s*\[img:([\w.-]+)\]\s*$/.exec(l))){out.push({type:'image',attrs:{src:'./img/'+m[1]}});i++;continue}
+    out.push(ntPar(l.trim()));const f=filhos();if(f.length)out.push(...ntParse(f));
+  }return out;
+}
+const ntTextoParaBlocos=texto=>ntParse(String(texto||'').split(/\r?\n/));
+const ntChave=n=>Number.isFinite(n.ordem)?n.ordem:-(Date.parse(n.em||n.atualizado||'')||0);
+const ntOrdenadas=notas=>[...(notas||[])].sort((a,b)=>Number(!!b.fixa)-Number(!!a.fixa)||ntChave(a)-ntChave(b)||String(a.id).localeCompare(String(b.id)));
+// Cada nota antiga vira um toggle de topo com o título; ids derivados do id da nota (migração igual em qualquer aparelho).
+function ntNotaParaBloco(n){
+  const id='b'+n.id,cont=ntTextoParaBlocos(n.texto);
+  return {id,atualizado:n.atualizado||n.em||new Date().toISOString(),conteudo:{type:'details',attrs:{id},content:[
+    {type:'detailsSummary',...(String(n.titulo||'').trim()?{content:ntTxt(String(n.titulo).trim())}:{})},
+    {type:'detailsContent',content:cont.length?cont:[ntPar('')]}]}};
+}
+function ntAntes(){if(NT.ed&&NT.sujo)ntSalvaDoc();ntTituloSalva();if(NP)ntPeekAntes(NP)}
+function ntTemPendentes(){return (SyncNotas.resumo?SyncNotas.resumo():SyncNotas.estado()).pendentes>0}
+function ntSync(){return SyncNotas.enviar()}
+function ntSalvaDoc(c=NT){   // c: contexto do editor (NT = página principal; NP = painel flutuante)
+  clearTimeout(c.timer);c.timer=0;
+  if(c.idleId&&typeof cancelIdleCallback==='function'){cancelIdleCallback(c.idleId);c.idleId=0}
+  if(!c.ed||!c.paginaDados)return;
+  if(c._progFlush)c._progFlush();
+  const ant=c.shown||[],blocos=ntBlocos(ntLazyJson(c),ant);c.sujo=false;
+  if(ntIgual(blocos,ant))return;
+  ntLembSincroniza(ant,blocos);
+  c.paginaDados={...c.paginaDados,doc:{v:1,blocos},atualizado:ntAgora()};
+  c.shown=blocos;SyncNotas.salvarPagina(c.paginaDados);
+}
+function ntTituloAuto(el){
+  if(!el)return;
+  el.style.height='auto';
+  el.style.height=el.scrollHeight+'px';
+}
+if(typeof window!=='undefined')window.addEventListener('resize',()=>ntTituloAuto(document.getElementById('nt_titulo')));
+function ntTituloSalva(){
+  const el=document.getElementById('nt_titulo'),p=NT.paginaDados;if(!el||!p||p.titulo===el.value)return;
+  p.titulo=el.value;p.atualizado=ntAgora();SyncNotas.salvarPagina(p);document.title=p.titulo||'Sem título';ntLateralPinta();
+}
+
+// ===== Estado aberto/fechado dos toggles: por aparelho (localStorage), fora do documento =====
+let ntAbertosCache=null;
+function ntAbertosLer(){if(ntAbertosCache)return ntAbertosCache;try{return ntAbertosCache=new Set(JSON.parse(localStorage.getItem(NT_ABERTOS)||'[]'))}catch(e){return ntAbertosCache=new Set()}}
+function ntAbertosGrava(s){ntAbertosCache=s;try{localStorage.setItem(NT_ABERTOS,JSON.stringify([...s]))}catch(e){}}
+if(typeof window!=='undefined')window.addEventListener('storage',e=>{if(e.key===NT_ABERTOS)ntAbertosCache=null});
+function ntAberto(id){return !!id&&ntAbertosLer().has(id)}
+function ntAbertoSalva(id,aberto){if(!id)return;const s=ntAbertosLer();aberto?s.add(id):s.delete(id);ntAbertosGrava(s)}
+function ntPoeAberto(dom,aberto,semLazy){if(aberto&&!semLazy)ntLazyDom(dom);dom.classList.toggle('is-open',aberto);dom.querySelector(':scope>button')?.setAttribute('aria-expanded',String(aberto))}
+// 1.53: abrir/fechar à mão mantém o toggle onde está na tela. Ao fechar, o editor guarda a altura que tinha (min-height até a próxima edição) para a página
+// não encolher e subir sozinha no fim da rolagem; o resto (altura mudando acima) é compensado pela diferença de `top`.
+function ntAbreFixo(dom,aberto){
+  const el=dom.closest('.ProseMirror')?.parentElement,antes=dom.getBoundingClientRect().top;
+  if(el&&!aberto)el.style.minHeight=el.offsetHeight+'px';
+  ntPoeAberto(dom,aberto);
+  const d=dom.getBoundingClientRect().top-antes;if(d)window.scrollBy(0,d);
+}
+function ntSoltaAltura(c){if(c.el?.style.minHeight)c.el.style.minHeight=''}
+// Ctrl+Alt+T abre/fecha todos os toggles da página do editor `c`; Ctrl+Enter, o toggle do cursor. Só estado de tela (classe + localStorage): fora do documento, do histórico e do sync.
+function ntTodosNo(c){
+  let ds=[...c.el.querySelectorAll('[data-type="details"]')];
+  const abrir=!(ds.length&&ds.every(d=>d.classList.contains('is-open')));
+  if(abrir&&c.lazy?.size){ntLazyTudo(c);ds=[...c.el.querySelectorAll('[data-type="details"]')]}   // 1.79: abrir tudo = montar tudo
+  ds.forEach(d=>ntPoeAberto(d,abrir));
+  const s=ntAbertosLer();ds.forEach(d=>{if(d.dataset.id)abrir?s.add(d.dataset.id):s.delete(d.dataset.id)});ntAbertosGrava(s);   // (só os desta página: os das outras guardam o seu)
+  return true;
+}
+function ntToggleCursor(c){
+  const sel=c.ed.state.selection,$=sel.$from,n=sel.node;
+  const abre=(pos,no)=>{const dom=c.ed.view.nodeDOM(pos);if(dom instanceof Element){const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(no.attrs.id,a)}return true};
+  if(n?.type.name==='details')return abre(sel.from,n);
+  for(let d=$.depth;d>=1;d--)if($.node(d).type.name==='details')return abre($.before(d),$.node(d));
+  return false;
+}
+
+// ===== 1.79: página gigante abre rápido — toggles FECHADOS sob demanda =====
+// Só em página grande (> NT_LAZY_NOS nós): no editor, o conteúdo de cada toggle fechado vira um parágrafo vazio ("toque") e o conteúdo real fica em
+// c.lazy (id do toggle -> JSON). Ao abrir (clique, Ctrl+Enter, link para bloco, busca, copiar/arrastar) ele é montado por transação fora do histórico.
+// O JSON salvo/sincronizado é sempre o completo (ntLazyJson recoloca o conteúdo guardado); `c.shown` e o formato salvo não mudam.
+let NT_LAZY_NOS=4000;
+function ntContaNos(n){let k=1;if(n&&n.content)for(const f of n.content)k+=ntContaNos(f);return k}
+function ntLazyDecide(c,blocos){
+  c.lazy=new Map();c._lazyVistos=new Set();c.lazyOn=false;
+  let t=0;for(const b of blocos||[]){t+=ntContaNos(b.conteudo);if(t>NT_LAZY_NOS){c.lazyOn=true;break}}
+}
+function ntLazyPoda(c,n,vistos){
+  if(!n||!n.content)return n;
+  if(n.type==='details'&&n.content.length===2){
+    const id=n.attrs?.id,[sum,cont]=n.content;
+    if(id&&!vistos.has(id)&&cont?.type==='detailsContent'&&cont.content?.length&&!(cont.content.length===1&&!cont.content[0].content)&&!ntAberto(id)){
+      vistos.add(id);c.lazy.set(id,cont.content);
+      return {...n,content:[sum,{...cont,content:[{type:'paragraph'}]}]};
+    }
+    if(id)vistos.add(id);
+  }
+  let mud=false;const f=n.content.map(x=>{const y=ntLazyPoda(c,x,vistos);if(y!==x)mud=true;return y});
+  return mud?{...n,content:f}:n;
+}
+function ntLazyBlocos(c,blocos){
+  if(!c.lazyOn)return blocos;
+  return blocos.map(b=>{const k=ntLazyPoda(c,b.conteudo,c._lazyVistos);return k===b.conteudo?b:{...b,conteudo:k}});
+}
+const ntLazyEhToque=dc=>!!dc&&dc.type.name==='detailsContent'&&dc.childCount===1&&dc.firstChild.type.name==='paragraph'&&!dc.firstChild.content.size;
+// Monta o conteúdo guardado dos toggles-toque em [de,ate] (ou só o `id`). raso: os toggles fechados de dentro viram toque de novo; senão (copiar/arrastar/buscar) vem tudo.
+function ntLazyTr(c,state,tr,{de=0,ate=1e9,id=null,raso=false}={}){
+  const alvos=[];
+  state.doc.nodesBetween(Math.max(0,de),Math.min(ate,state.doc.content.size),(n,pos)=>{
+    if(n.type.name==='details'){const i=n.attrs.id;if((!id||i===id)&&c.lazy.has(i)&&ntLazyEhToque(n.lastChild))alvos.push([pos,n,i])}
+    return !n.isTextblock&&!(id&&alvos.length);
+  });
+  if(!alvos.length)return false;
+  const sch=state.schema;
+  for(const [pos,n,i] of alvos.reverse()){
+    let js=c.lazy.get(i);c.lazy.delete(i);
+    if(raso){const v=new Set([...c.lazy.keys(),i]);js=js.map(x=>ntLazyPoda(c,x,v))}
+    const ini=pos+1+n.firstChild.nodeSize+1;
+    tr.replaceWith(ini,ini+n.lastChild.content.size,js.map(j=>sch.nodeFromJSON(j)));
+  }
+  return true;
+}
+function ntLazyExp(c,op){
+  if(!c.ed||!c.lazy?.size)return false;
+  const st=c.ed.state,tr=st.tr;if(!ntLazyTr(c,st,tr,op))return false;
+  c.ed.view.dispatch(tr.setMeta('addToHistory',false).setMeta('ntRemoto',true));return true;
+}
+function ntLazyTudo(c){ntLazyExp(c,{});c.lazy?.clear()}
+// seleção (texto ou blocos marcados) montada por inteiro antes de copiar/cortar/arrastar
+function ntLazySel(c){
+  if(!c?.ed||!c.lazy?.size)return;
+  const st=c.ed.state;let de=1e9,ate=0;
+  for(const r of st.selection.ranges){de=Math.min(de,r.$from.pos);ate=Math.max(ate,r.$to.pos)}
+  try{for(const p of ntBselPos(st)){const n=st.doc.nodeAt(p);if(n){de=Math.min(de,p);ate=Math.max(ate,p+n.nodeSize)}}}catch(e){}
+  if(ate>de)ntLazyExp(c,{de,ate});
+}
+function ntLazyDom(dom){
+  const c=[NT,NP].find(x=>x?.lazy?.size&&x.el?.contains(dom));
+  if(c&&dom.dataset.id)ntLazyExp(c,{id:dom.dataset.id,raso:true});
+}
+// JSON completo do documento do editor (toques trocados pelo conteúdo guardado)
+function ntLazyJson(c){
+  if(!c.lazy?.size)return c.ed.getJSON();
+  const js=n=>{
+    if(n.isText)return n.toJSON();
+    const o={type:n.type.name};for(const _ in n.attrs){o.attrs=n.attrs;break}
+    const toque=n.type.name==='details'&&c.lazy.has(n.attrs.id)&&ntLazyEhToque(n.lastChild);
+    if(n.content.size){const k=[];n.forEach((f,_,i)=>k.push(toque&&i===n.childCount-1?{type:'detailsContent',content:c.lazy.get(n.attrs.id)}:js(f)));o.content=k}
+    if(n.marks.length)o.marks=n.marks.map(m=>m.toJSON());
+    return o;
+  };
+  return js(c.ed.state.doc);
+}
+// id de toggle guardado cujo conteúdo tem o bloco `bloco` (para o link ?bloco= abrir os ancestrais fechados)
+function ntLazyPaiDe(c,bloco){
+  const tem=n=>n&&(n.attrs?.id===bloco||(n.content&&n.content.some(tem)));
+  for(const [id,cont] of c.lazy||[])if(cont.some(tem))return id;
+  return null;
+}
+// um toque nunca é editado: cursor entrando nele monta o conteúdo
+function ntLazyExt(c){
+  const {Plugin,PluginKey}=TT.pm.state;
+  return TT.Extension.create({name:'lazyToggle',addProseMirrorPlugins(){return [new Plugin({key:new PluginKey('lazyToggle'),appendTransaction(trs,_a,state){
+    if(!c.lazy?.size||!trs.some(t=>t.selectionSet||t.docChanged))return null;
+    const $=state.selection.$from;
+    for(let d=$.depth;d>=1;d--){
+      if($.node(d).type.name==='detailsContent'&&ntLazyEhToque($.node(d))&&d>=2){
+        const pai=$.node(d-1);
+        if(pai.type.name==='details'&&c.lazy.has(pai.attrs.id)){const tr=state.tr;if(ntLazyTr(c,state,tr,{id:pai.attrs.id,raso:true,de:$.before(d-1),ate:$.after(d-1)}))return tr.setMeta('addToHistory',false).setMeta('ntRemoto',true)}
+      }
+    }
+    return null}})]}});
+}
+
+// ===== Paleta de cores (Notion); o documento guarda var(--ntc-…)/var(--ntb-…), definidas no CSS por tema =====
+const NT_CORES=[['cinza','Cinza'],['marrom','Marrom'],['laranja','Laranja'],['amarelo','Amarelo'],['verde','Verde'],['azul','Azul'],['roxo','Roxo'],['rosa','Rosa'],['vermelho','Vermelho']];
+// Cor padrão do Ctrl+Shift+H (por aparelho): qualquer cor de texto ou de fundo marcada com ★ na paleta. Sem padrão, fundo amarelo.
+function ntCorPadrao(){try{const c=JSON.parse(localStorage.getItem(NT_COR_PAD)||'null');if(c&&['texto','fundo'].includes(c.tipo)&&NT_CORES.some(x=>x[0]===c.cor))return c}catch(e){}return null}
+function ntCorPadraoSet(tipo,cor){   // marcar de novo a mesma cor desmarca
+  const a=ntCorPadrao();try{a&&a.tipo===tipo&&a.cor===cor?localStorage.removeItem(NT_COR_PAD):localStorage.setItem(NT_COR_PAD,JSON.stringify({tipo,cor}))}catch(e){}
+  return ntCorPadrao();
+}
+function ntAplicaCor(ed,tipo,cor){
+  const css=`var(--nt${tipo==='texto'?'c':'b'}-${cor})`,atual=ed.getAttributes('textStyle')[tipo==='texto'?'color':'backgroundColor'];
+  try{localStorage.setItem(NT_COR,JSON.stringify({tipo,cor}))}catch(e){}
+  const ch=ed.chain().focus();
+  if(atual===css)return (tipo==='texto'?ch.unsetColor():ch.unsetBackgroundColor()).run();
+  return (tipo==='texto'?ch.setColor(css):ch.setBackgroundColor(css)).run();
+}
+function ntSemCor(ed){return ed.chain().focus().unsetColor().unsetBackgroundColor().run()}
+
+// ===== Movimento de blocos (Tab/Shift+Tab, menu da alça) =====
+// Bloco "movível" no ponto: item de lista, ou filho direto de documento/toggle/destaque/citação (parágrafo, título, toggle, imagem…).
+const NT_PAIS=new Set(['doc','detailsContent','callout','blockquote']);
+const ntEhItem=n=>n.type.name==='listItem'||n.type.name==='taskItem';
+function ntBlocoEm(doc,pos){
+  const $p=doc.resolve(Math.max(0,Math.min(pos,doc.content.size)));
+  for(let d=$p.depth;d>=1;d--){
+    const n=$p.node(d),pai=$p.node(d-1);
+    if(n.type.name==='listItem'||n.type.name==='taskItem'||(NT_PAIS.has(pai.type.name)&&!['bulletList','orderedList','taskList'].includes(n.type.name))||(ntEhItem(pai)&&$p.index(d-1)>0))   // (1.53) filho de item de lista, depois do 1º parágrafo, também é um bloco
+      return {pos:$p.before(d),node:n,pai,idx:$p.index(d-1),depth:d};
+  }return null;
+}
+// Bloco logo "à frente" de p (imagem, divisória) ou o que contém p.
+function ntBlocoPos(doc,p){
+  const n=doc.nodeAt(p);
+  if(n&&n.isBlock&&n.isLeaf){const $=doc.resolve(p);return {pos:p,node:n,pai:$.parent,idx:$.index(),depth:$.depth+1}}
+  return ntBlocoEm(doc,p+1);
+}
+// Move o bloco para `destino` (posição no doc ANTES da mudança), mantendo a seleção dentro dele.
+function ntMovePara(ed,b,destino,selDeslocada=true){
+  const {state,view}=ed,tr=state.tr,tam=b.node.nodeSize,off=state.selection.from-b.pos;
+  const dentro=state.selection.from>=b.pos&&state.selection.from<=b.pos+tam;
+  let novo;
+  if(destino<=b.pos){tr.delete(b.pos,b.pos+tam);tr.insert(destino,b.node);novo=destino}
+  else{tr.insert(destino,b.node);tr.delete(b.pos,b.pos+tam);novo=destino-tam}
+  const S=TT.pm.state;
+  try{tr.setSelection(state.selection.node&&dentro?S.NodeSelection.create(tr.doc,novo):dentro&&selDeslocada?S.TextSelection.create(tr.doc,novo+Math.min(off,tam-1)):S.Selection.near(tr.doc.resolve(novo+1)))}catch(e){}   // (1.53: imagem/divisória selecionada continua selecionada)
+  view.dispatch(tr.scrollIntoView());return novo;
+}
+function ntSobeDesce(ed,b,dir){
+  const {pai,idx}=b;if(dir<0&&idx===0||dir>0&&idx>=pai.childCount-1)return false;
+  if(ntEhItem(pai)&&(dir<0?idx-1:idx)===0)return false;   // o 1º filho de um item de lista tem de ser parágrafo
+  if(dir<0){ntMovePara(ed,b,b.pos-pai.child(idx-1).nodeSize);return true}
+  ntMovePara(ed,b,b.pos+b.node.nodeSize+pai.child(idx+1).nodeSize);return true;
+}
+// Tab: entra no toggle anterior (vira o último filho dele). Shift+Tab: sai do toggle atual (vira irmão logo depois dele).
+// Item de lista (1.41): Tab aninha na lista; se não dá (1º item) e a lista vem logo depois de um toggle, o item (com os filhos) vira o último
+// filho do toggle, ainda como item de lista. Shift+Tab: item de nível mais alto dentro de um toggle sai para depois dele; senão desaninha.
+const NT_LISTAS=['bulletList','orderedList','taskList'],NT_ITENS=['listItem','taskItem'];
+function ntItemParaToggle(ed,b){
+  const {state,view}=ed,doc=state.doc,$=doc.resolve(b.pos),lista=$.parent,listaPos=$.before(),avo=$.node($.depth-1),iL=$.index($.depth-1);
+  if(b.idx!==0||!iL)return false;
+  const ant=avo.child(iL-1);if(ant.type.name!=='details')return false;
+  const ini=listaPos-ant.nodeSize,fimConteudo=ini+ant.nodeSize-2,conteudo=ant.lastChild,ult=conteudo.lastChild,S=TT.pm.state,off=state.selection.from-b.pos;
+  const tr=state.tr,tam=b.node.nodeSize;let itemPos;
+  if(lista.childCount===1)tr.delete(listaPos,listaPos+lista.nodeSize);else tr.delete(b.pos,b.pos+tam);   // (depois do toggle: não mexe nas posições dele)
+  if(ult.type===lista.type){tr.insert(fimConteudo-1,b.node);itemPos=fimConteudo-1}   // já termina numa lista do mesmo tipo: entra nela
+  else if(conteudo.childCount===1&&ult.type.name==='paragraph'&&!ult.content.size){tr.replaceWith(fimConteudo-ult.nodeSize,fimConteudo,lista.type.create(null,b.node));itemPos=fimConteudo-ult.nodeSize+1}   // o parágrafo vazio do toggle novo é substituído
+  else{tr.insert(fimConteudo,lista.type.create(null,b.node));itemPos=fimConteudo+1}
+  try{tr.setSelection(S.TextSelection.create(tr.doc,itemPos+Math.min(off,tam-1)))}catch(e){}
+  ntAbertoSalva(ant.attrs.id,true);const domAntes=view.nodeDOM(ini);if(domAntes instanceof Element)ntPoeAberto(domAntes,true);
+  view.dispatch(tr.scrollIntoView());const dom=view.nodeDOM(ini);if(dom instanceof Element)ntPoeAberto(dom,true);
+  return true;
+}
+function ntItemSaiToggle(ed,b){
+  const {state,view}=ed,doc=state.doc,$=doc.resolve(b.pos),lista=$.parent,listaPos=$.before(),avo=$.node($.depth-1);
+  if(avo.type.name!=='detailsContent')return false;   // aninhado em outro item, ou fora de toggle: segue o desaninhar normal
+  const det=$.node($.depth-2),destino=$.before($.depth-2)+det.nodeSize,seg=doc.resolve(destino).nodeAfter,S=TT.pm.state,off=state.selection.from-b.pos,tam=b.node.nodeSize;
+  const tr=state.tr,junta=seg&&seg.type===lista.type;
+  if(junta)tr.insert(destino+1,b.node);else tr.insert(destino,lista.type.create(null,b.node));   // (depois do toggle: não mexe nas posições de antes)
+  const passos=tr.steps.length;
+  if(lista.childCount>1)tr.delete(b.pos,b.pos+tam);
+  else if(avo.childCount===1)tr.replaceWith(listaPos,listaPos+lista.nodeSize,state.schema.nodes.paragraph.create());   // único filho: o toggle fica com um parágrafo vazio
+  else tr.delete(listaPos,listaPos+lista.nodeSize);
+  try{tr.setSelection(S.TextSelection.create(tr.doc,tr.mapping.slice(passos).map(destino+1)+Math.min(off,tam-1)))}catch(e){}
+  view.dispatch(tr.scrollIntoView());return true;
+}
+// 1.53: seleção no bloco recém-posto em `pos`: texto no mesmo ponto de antes; imagem/divisória selecionada.
+function ntSelBloco(tr,pos,node,off){const S=TT.pm.state;try{tr.setSelection(node.isTextblock?S.TextSelection.create(tr.doc,pos+1+Math.min(Math.max(off,0),node.content.size)):S.NodeSelection.create(tr.doc,pos))}catch(e){}}
+// 1.53: Shift+Tab num bloco que é filho (2º em diante) de um item de lista: sai para logo depois da lista; os itens que vinham depois dele formam outra lista.
+function ntSaiDoItem(ed,b){
+  const {state,view}=ed,doc=state.doc,$=doc.resolve(b.pos),item=$.parent,lista=$.node($.depth-1),iItem=$.index($.depth-1),listaPos=$.before($.depth-1);
+  const tam=b.node.nodeSize,off=state.selection.from-b.pos,itemPos=$.before(),itemNovo=item.type.create(item.attrs,item.content.cut(0,b.pos-$.start())),
+    resto=item.content.cut(b.pos-$.start()+tam);
+  // (o bloco sai; o que vinha depois dele no mesmo item e os itens seguintes viram uma nova lista logo depois dele)
+  const seguintes=[];if(resto.childCount)seguintes.push(item.type.create(item.attrs,resto));
+  for(let i=iItem+1;i<lista.childCount;i++)seguintes.push(lista.child(i));
+  const partes=[lista.copy(lista.content.cut(0,itemPos-$.start($.depth-1)).addToEnd(itemNovo)),b.node];
+  if(seguintes.length)partes.push(lista.type.create({...lista.attrs,id:null},seguintes));
+  const tr=state.tr.replaceWith(listaPos,listaPos+lista.nodeSize,partes);
+  ntSelBloco(tr,listaPos+partes[0].nodeSize,b.node,off);
+  view.dispatch(tr.scrollIntoView());return true;
+}
+function ntAninha(ed,b,sai){
+  if(NT_ITENS.includes(b.node.type.name)){
+    const t=b.node.type.name,dentro=ed.state.selection.from>=b.pos&&ed.state.selection.from<=b.pos+b.node.nodeSize;
+    if(sai){
+      if(ntItemSaiToggle(ed,b))return true;
+      if(!dentro)ed.chain().focus().setTextSelection(b.pos+2).run();
+      return ed.chain().focus().liftListItem(t).run()||true;
+    }
+    if(!dentro)ed.chain().focus().setTextSelection(b.pos+2).run();
+    return ed.can().sinkListItem(t)?ed.chain().focus().sinkListItem(t).run()||true:ntItemParaToggle(ed,b)||true;
+  }
+  const {state}=ed,doc=state.doc;
+  if(!sai){
+    if(b.idx===0)return false;const ant=b.pai.child(b.idx-1);
+    if(NT_LISTAS.includes(ant.type.name))return ntMovePara(ed,b,b.pos-2),true;   // 1.53: vira filho do último item da lista anterior
+    if(ant.type.name!=='details')return ntBselRecuo(ed.view,[{from:b.pos,node:b.node}],1,null);   // 1.57: qualquer outro bloco ganha recuo (vira filho do anterior, como no Notion)
+    const ini=b.pos-ant.nodeSize,fimConteudo=ini+ant.nodeSize-2,conteudo=ant.lastChild;
+    const soVazio=conteudo.childCount===1&&conteudo.firstChild.type.name==='paragraph'&&!conteudo.firstChild.content.size;
+    ntAbertoSalva(ant.attrs.id,true);const domAntes=ed.view.nodeDOM(ini);if(domAntes instanceof Element)ntPoeAberto(domAntes,true);
+    if(soVazio){   // o parágrafo vazio que o toggle novo traz é substituído
+      const {view}=ed,tr=state.tr,tam=b.node.nodeSize,off=state.selection.from-b.pos,S=TT.pm.state,dest=fimConteudo-conteudo.firstChild.nodeSize;
+      tr.delete(b.pos,b.pos+tam);tr.replaceWith(dest,fimConteudo,b.node);
+      try{tr.setSelection(state.selection.node?S.NodeSelection.create(tr.doc,dest):S.TextSelection.create(tr.doc,dest+Math.min(off,tam-1)))}catch(e){}
+      view.dispatch(tr.scrollIntoView());
+    }else ntMovePara(ed,b,fimConteudo);
+    const dom=ed.view.nodeDOM(ini);if(dom instanceof Element)ntPoeAberto(dom,true);
+    return true;
+  }
+  if((b.node.attrs?.indent||0)>0)return ntBselRecuo(ed.view,[{from:b.pos,node:b.node}],-1,null);   // 1.57: tira um nível de recuo
+  if(ntEhItem(b.pai))return ntSaiDoItem(ed,b);   // 1.53: filho de um item de lista sai para depois da lista
+  if(b.pai.type.name!=='detailsContent')return false;
+  const $p=doc.resolve(b.pos),det=$p.before($p.depth-1),detNode=doc.nodeAt(det);
+  if(b.pai.childCount===1){   // único filho: o toggle fica com um parágrafo vazio
+    const {view}=ed,tr=state.tr,tam=b.node.nodeSize,off=state.selection.from-b.pos,S=TT.pm.state,destino=det+detNode.nodeSize;
+    tr.insert(destino,b.node);tr.replaceWith(b.pos,b.pos+tam,state.schema.nodes.paragraph.create());
+    try{tr.setSelection(S.TextSelection.create(tr.doc,destino+Math.min(off,tam-1)))}catch(e){}
+    view.dispatch(tr.scrollIntoView());return true;
+  }
+  ntMovePara(ed,b,det+detNode.nodeSize);return true;
+}
+// Seleção numa tabela (e fora de lista dentro da célula): Tab/Shift+Tab são da tabela (próxima/anterior célula).
+function ntNaTabela(state){
+  const $=state.selection.$from;
+  for(let d=$.depth;d>=0;d--){const t=$.node(d).type.name;if(t==='listItem'||t==='taskItem')return false;if(t==='table')return true}
+  return false;
+}
+function ntTab(ed,sai){
+  const grupo=ntBselPos(ed.state);if(grupo.length){ntBselTab(ed,grupo,sai);return true}   // blocos selecionados por retângulo: o grupo todo
+  if(ntNaTabela(ed.state))return false;
+  const sel=ed.state.selection,b=sel.node?ntBlocoPos(ed.state.doc,sel.from):ntBlocoEm(ed.state.doc,sel.from);   // na linha do toggle, o bloco é o toggle inteiro
+  if(b)ntAninha(ed,b,sai);return true;   // sempre consome Tab: não sai do editor
+}
+
+// ===== Tabela: minibarra acima da tabela quando o cursor está nela =====
+const NT_TAB_ACOES=[['linha+','+ Linha','Adicionar linha abaixo',e=>e.addRowAfter()],['linha-','− Linha','Remover linha',e=>e.deleteRow()],
+  ['col+','+ Coluna','Adicionar coluna à direita',e=>e.addColumnAfter()],['col-','− Coluna','Remover coluna',e=>e.deleteColumn()],['apagar','🗑 Tabela','Apagar tabela',e=>e.deleteTable()]];
+function ntTabelaBarra(c){
+  const b=document.createElement('div');b.className='nt-tabbar';b.contentEditable='false';b.hidden=true;b.setAttribute('role','toolbar');b.setAttribute('aria-label','Tabela');
+  b.innerHTML=NT_TAB_ACOES.map(([k,t,d])=>`<button type="button" data-a="${k}" title="${d}" aria-label="${d}">${t}</button>`).join('');
+  c.el.appendChild(b);c.tabBarra=b;
+  b.addEventListener('mousedown',e=>e.preventDefault());
+  b.addEventListener('click',e=>{const k=e.target.closest('[data-a]')?.dataset.a,a=NT_TAB_ACOES.find(x=>x[0]===k);if(!a||!c.ed)return;a[3](c.ed.chain().focus()).run();setTimeout(pinta,0)});
+  function pinta(){
+    if(!c.ed||!c.el.contains(b)){return}
+    const st=c.ed.state,$=st.selection.$from;let d=$.depth;while(d>0&&$.node(d).type.name!=='table')d--;
+    if(!d||!c.ed.isFocused){b.hidden=true;return}
+    const dom=c.ed.view.nodeDOM($.before(d));if(!(dom instanceof Element)){b.hidden=true;return}
+    const r=dom.getBoundingClientRect(),rc=c.el.getBoundingClientRect();
+    b.hidden=false;b.style.top=Math.max(0,r.top-rc.top-b.offsetHeight-4)+'px';b.style.left=Math.max(0,Math.min(r.left-rc.left,rc.width-b.offsetWidth))+'px';
+  }
+  for(const ev of ['selectionUpdate','update','focus','blur'])c.ed.on(ev,()=>{clearTimeout(c._tabT);c._tabT=setTimeout(pinta,ev==='blur'?150:0)});
+}
+
+// ===== Envio de imagem: reduz (1600 px, JPEG 0,82), guarda no cache local e envia em fila para imagens/nota-<id>.jpg =====
+const NT_IMG_MAX=1600,NT_IMG_PEND_LS='pato_img_pend',NT_IMG_ENVIANDO=new Set();
+let ntImgFila=Promise.resolve(),ntDrenandoImgs=false;
+function ntImgPendLista(){try{const l=JSON.parse(localStorage.getItem(NT_IMG_PEND_LS)||'[]');return Array.isArray(l)?l:[]}catch(e){return []}}
+function ntImgPendMarca(nome,pend){
+  if(!nome)return;
+  try{
+    const l=ntImgPendLista().filter(x=>x!==nome);
+    if(pend)l.push(nome);
+    if(l.length)localStorage.setItem(NT_IMG_PEND_LS,JSON.stringify(l));
+    else localStorage.removeItem(NT_IMG_PEND_LS);
+  }catch(e){}
+}
+function ntImgMarcaEnvio(nome,ativo){
+  if(!nome)return;
+  if(ativo)NT_IMG_ENVIANDO.add(nome);else NT_IMG_ENVIANDO.delete(nome);
+  if(typeof document==='undefined')return;
+  document.querySelectorAll('.nt-img-wrap').forEach(w=>{
+    if(w.dataset.img!==nome)return;
+    w.classList.toggle('enviando',ativo);
+    const ph=w.querySelector('.nt-img-ph');
+    if(ativo&&!ph){const el=document.createElement('span');el.className='nt-img-ph';el.innerHTML='<span class="nt-giro"></span>Salvando…';w.appendChild(el)}
+    else if(!ativo&&ph)ph.remove();
+  });
+}
+async function ntImgSalvaCache(nome,blob){
+  window.BCBR?.imgRegistra?.(nome,blob);
+  try{await(await caches.open('pato-img')).put('./img/'+nome,new Response(blob,{headers:{'Content-Type':blob.type||'image/jpeg'}}))}catch(e){}
+}
+async function ntImgComprime(blob){
+  let w=0,h=0,src=null,fecha=()=>{};
+  try{
+    if(typeof createImageBitmap==='function'){
+      const b=await createImageBitmap(blob);w=b.width;h=b.height;src=b;fecha=()=>b.close?.();
+    }else throw 0;
+  }catch(e){
+    try{
+      const u=URL.createObjectURL(blob);
+      const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+      w=im.naturalWidth||im.width;h=im.naturalHeight||im.height;src=im;fecha=()=>URL.revokeObjectURL(u);
+    }catch(x){return blob}
+  }
+  try{
+    if(!w||!h)return blob;
+    const k=Math.min(1,NT_IMG_MAX/Math.max(w,h));
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);
+    const out=await new Promise((ok,no)=>c.toBlob(r=>r?ok(r):no(new Error('imagem')),'image/jpeg',0.82));
+    return out||blob;
+  }catch(e){return blob}finally{fecha()}
+}
+// 1.76.0: reserva de cota. A leitura (service worker, imagens, sync) usa a mesma cota de 5000 chamadas/h do GitHub;
+// envios em massa (importação, fila de imagens) pausam quando restam menos de NT_COTA_MIN e retomam após o reset.
+const NT_COTA_MIN=1500;
+function ntCotaDecide(cota,agora,min=NT_COTA_MIN){
+  if(!cota||!Number.isFinite(cota.rest)||cota.rest>=min)return {pausa:false};
+  const ate=(+cota.reset||0)*1000;   // x-ratelimit-reset vem em segundos; reset já passado = cota renovada (a medida guardada está velha)
+  return !ate||ate<=agora?{pausa:false}:{pausa:true,ate};
+}
+async function ntCotaEspera(aviso,checa){
+  for(;;){
+    checa?.();const d=ntCotaDecide(typeof window!=='undefined'?window.BCBR?.cota:null,Date.now());
+    if(!d.pausa){aviso?.('');return}
+    const hm=window.BCBR?.fmtHora?window.BCBR.fmtHora(d.ate):new Date(d.ate).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    aviso?.('Pausado para não gastar a cota do GitHub — continua às '+hm);
+    await new Promise(r=>setTimeout(r,Math.max(1000,Math.min(15000,d.ate-Date.now()+1000))));
+  }
+}
+async function ntImgEnvia(blob,nomeOpt,opcoes){
+  if(opcoes?.cota)await ntCotaEspera(opcoes.aviso,opcoes.checa);   // só envios em massa esperam; colar uma imagem no editor não trava
+  const nome=nomeOpt||('nota-'+smId()+'.jpg');
+  await ntImgSalvaCache(nome,blob);
+  const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+  const tarefa=async()=>{
+    const esperas=[0,800,2000,4000];let ult;
+    for(let i=0;i<esperas.length;i++){
+      if(esperas[i])await new Promise(r=>setTimeout(r,esperas[i]));
+      try{
+        await BCBR.api(`/repos/${BCBR.REPO}/contents/imagens/${nome}`,{method:'PUT',body:JSON.stringify({message:'nota: imagem',content:b64,branch:'main'})});
+        return nome;
+      }catch(e){
+        ult=e;
+        if(e?.chave||e?.limite||e?.status===401||e?.status===403)throw e;
+        if(e?.status===422){
+          try{await BCBR.api(`/repos/${BCBR.REPO}/contents/imagens/${nome}`);return nome}catch(x){}
+        }
+        const trans=!e?.status||[409,422,500,502,503,504].includes(e.status);
+        if(!trans||i===esperas.length-1)throw e;
+      }
+    }
+    throw ult;
+  };
+  const p=ntImgFila.then(tarefa,tarefa);
+  ntImgFila=p.catch(()=>{});
+  return p;
+}
+async function ntDrenaImgsPendentes(){
+  if(ntDrenandoImgs||(typeof navigator!=='undefined'&&navigator.onLine===false))return;
+  const lista=ntImgPendLista();if(!lista.length)return;
+  ntDrenandoImgs=true;
+  try{
+    const cache=await caches.open('pato-img');
+    for(const nome of lista){
+      try{
+        const r=(await cache.match('./img/'+nome))||(await cache.match('./img/'+encodeURIComponent(nome)));
+        if(!r||!r.ok){ntImgPendMarca(nome,false);continue}
+        const blob=await r.blob();
+        await ntImgEnvia(blob,nome,{cota:true});
+        ntImgPendMarca(nome,false);
+      }catch(e){
+        if(e?.chave||e?.limite||e?.status===401||e?.status===403||!e?.status)break;
+      }
+    }
+  }catch(e){}finally{ntDrenandoImgs=false}
+}
+if(typeof window!=='undefined')window.addEventListener('online',()=>ntDrenaImgsPendentes());
+function ntNomeImg(src){const m=/(?:^|\/)img\/([^/?#]+)$/.exec(String(src||''));return m?decodeURIComponent(m[1]):''}
+
+// ===== Editor =====
+const NT_PH=()=>NT.phKey||(NT.phKey=new TT.pm.state.PluginKey('ntImagemEnviando'));
+// Marcador "Enviando imagem…" (decoração, fora do documento): acompanha o texto digitado enquanto a imagem sobe.
+function ntPluginEnvio(){
+  const {Plugin}=TT.pm.state,{Decoration,DecorationSet}=TT.pm.view;
+  return new Plugin({key:NT_PH(),state:{init:()=>DecorationSet.empty,apply(tr,set){
+    set=set.map(tr.mapping,tr.doc);const m=tr.getMeta(NT_PH());
+    if(m?.add){const el=document.createElement('div');el.className='nt-img-ph';el.contentEditable='false';el.innerHTML='<span class="nt-giro"></span>Enviando imagem…';set=set.add(tr.doc,[Decoration.widget(m.add.pos,el,{id:m.add.id,side:-1})])}
+    if(m?.remove)set=set.remove(set.find(undefined,undefined,s=>s.id===m.remove));
+    return set}},props:{decorations(s){return NT_PH().getState(s)}}});
+}
+const ntPhPos=(state,id)=>NT_PH().getState(state).find(undefined,undefined,s=>s.id===id)[0]?.from??null;
+// Onde entra a imagem: depois do bloco do cursor (ou no lugar dele, se for um parágrafo vazio).
+function ntPontoImagem(state,pos){
+  const $p=state.doc.resolve(Math.max(0,Math.min(pos,state.doc.content.size))),tipo=state.schema.nodes.image;
+  for(let d=$p.depth;d>=1;d--){const pai=$p.node(d-1),i=$p.indexAfter(d-1);if(pai.canReplaceWith(i,i,tipo))return $p.after(d)}
+  return state.doc.content.size;
+}
+// 1.49: Ctrl+C com uma imagem selecionada copia a IMAGEM (PNG; o JPEG do repositório é convertido pelo canvas).
+async function ntImgPng(img){
+  const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+  c.getContext('2d').drawImage(img,0,0);
+  return new Promise((ok,no)=>c.toBlob(r=>r?ok(r):no(new Error('png')),'image/png'));
+}
+// 1.56: copiar blocos/células com imagens (Ctrl+C/Ctrl+X, grupo do retângulo ou seleção normal): text/html com <img> em data URL na ordem dos blocos (e data-nt-src com o
+// ./img/ original, para colar de volta nas Notas como bloco de imagem), text/plain só com o texto; uma imagem sozinha também vai como image/png. Grupo sem imagem também usa este caminho (menu 1.59); texto nativo segue a cópia normal.
+const ntImgPronta=img=>img.complete&&img.naturalWidth?Promise.resolve():new Promise((ok,no)=>{img.addEventListener('load',ok,{once:true});img.addEventListener('error',no,{once:true})});
+async function ntImgBlobDe(src,el){
+  if(el instanceof HTMLImageElement&&el.complete&&el.naturalWidth){
+    return new Promise((ok,no)=>{const c=document.createElement('canvas');c.width=el.naturalWidth;c.height=el.naturalHeight;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(el,0,0);c.toBlob(b=>b?ok(b):no(new Error('blob')),'image/jpeg',0.9)});
+  }
+  const nome=ntNomeImg(src);
+  try{
+    const cache=await caches.open('pato-img');
+    const hit=(src&&await cache.match(src))||(nome&&((await cache.match('./img/'+encodeURIComponent(nome)))||(await cache.match('./img/'+nome))));
+    if(hit&&hit.ok)return hit.blob();
+  }catch(e){}
+  const pronta=(nome&&window.BCBR?.imgPronta?.(nome))||(el instanceof HTMLImageElement&&(el.currentSrc||el.src))||src;
+  const r=await fetch(pronta);if(!r.ok)throw new Error('img');
+  return r.blob();
+}
+async function ntImgParaPng(src,el){
+  if(el instanceof HTMLImageElement){
+    try{await ntImgPronta(el);if(el.naturalWidth)return ntImgPng(el)}catch(e){}
+  }
+  const blob=await ntImgBlobDe(src,null);
+  if(blob.type==='image/png')return blob;
+  const u=URL.createObjectURL(blob);
+  try{
+    const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+    return ntImgPng(im);
+  }finally{URL.revokeObjectURL(u)}
+}
+async function ntImgDados(img,src){
+  if(img instanceof HTMLImageElement){
+    try{
+      await ntImgPronta(img);
+      const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0);
+      return c.toDataURL('image/jpeg',0.9);
+    }catch(e){}
+  }
+  const blob=await ntImgBlobDe(src,null);
+  return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsDataURL(blob)});
+}
+const NT_SEM_MARCADOR_COPIA=new Set(['notas usg','notas tc','notas rm']);
+function ntPaginaSemMarcadorCopia(c){
+  const t=String(c?.paginaDados?.titulo||'');
+  const k=typeof norm==='function'?norm(t):t.toLowerCase().trim();
+  return NT_SEM_MARCADOR_COPIA.has(k);
+}
+function ntRemoveMarcadoresHTML(dom){
+  const uls=[...dom.querySelectorAll('ul:not([data-type="taskList"])')].reverse();
+  if(!uls.length)return false;
+  const bloco=new Set(['P','DIV','H1','H2','H3','H4','H5','H6','BLOCKQUOTE','PRE','TABLE','HR','UL','OL']);
+  for(const ul of uls){
+    const frag=document.createDocumentFragment();
+    for(const li of [...ul.children]){
+      if(li.tagName!=='LI'){frag.appendChild(li);continue}
+      let p=null;
+      const flush=()=>{if(p){frag.appendChild(p);p=null}};
+      for(const f of [...li.childNodes]){
+        if(f.nodeType===1&&bloco.has(f.tagName)){flush();frag.appendChild(f)}
+        else{if(!p)p=document.createElement('p');p.appendChild(f)}
+      }
+      flush();
+    }
+    ul.replaceWith(frag);
+  }
+  return true;
+}
+function ntCopiaSemMarcador(c,v,e,corta){
+  const st=v.state;
+  if(!ntPaginaSemMarcadorCopia(c)||st.selection.empty||!e?.clipboardData)return false;
+  const {dom,text}=v.serializeForClipboard(st.selection.content());
+  if(!ntRemoveMarcadoresHTML(dom))return false;
+  e.clipboardData.setData('text/html',dom.innerHTML);
+  e.clipboardData.setData('text/plain',text);
+  e.preventDefault();
+  if(corta)v.dispatch(st.tr.deleteSelection().scrollIntoView());
+  return true;
+}
+let ntCopiaBarT=0;
+function ntCopiaBarra(imgs){
+  clearTimeout(ntCopiaBarT);
+  document.getElementById('nt_copia_bar')?.remove();
+  if(!imgs?.length||typeof document==='undefined')return;
+  const bar=document.createElement('div');bar.id='nt_copia_bar';bar.className='nt-copia-bar';bar.setAttribute('role','region');bar.setAttribute('aria-label','Fotos copiadas');
+  const fecha=()=>{clearTimeout(ntCopiaBarT);bar.remove()};
+  const arma=()=>{clearTimeout(ntCopiaBarT);ntCopiaBarT=setTimeout(fecha,20000)};
+  const lbl=document.createElement('span');lbl.className='nt-cp-lbl';lbl.textContent='Copiado · Fotos p/ chat:';
+  bar.appendChild(lbl);
+  imgs.forEach(({src,el},i)=>{
+    const bt=document.createElement('button');bt.type='button';bt.className='nt-cp-foto';bt.dataset.i=String(i);
+    const nome=ntNomeImg(src);
+    const thumb=(el instanceof HTMLImageElement&&(el.currentSrc||el.src))||(nome&&window.BCBR?.imgPronta?.(nome))||src||'';
+    const im=document.createElement('img');im.alt='';im.src=thumb;
+    const sp=document.createElement('span');sp.textContent=`Foto ${i+1}`;
+    bt.append(im,sp);
+    bt.addEventListener('click',async()=>{
+      arma();
+      try{
+        await navigator.clipboard.write([new ClipboardItem({'image/png':ntImgParaPng(src,el)})]);
+        bt.classList.add('ok');sp.textContent=`✓ Foto ${i+1}`;
+      }catch(x){toast('Não consegui copiar a foto.')}
+    });
+    bar.appendChild(bt);
+  });
+  if(imgs.length>=2){
+    const bx=document.createElement('button');bx.type='button';bx.className='nt-cp-bx';bx.textContent=`Baixar (${imgs.length})`;
+    bx.addEventListener('click',async()=>{
+      arma();
+      for(let i=0;i<imgs.length;i++){
+        try{
+          const b=await ntImgBlobDe(imgs[i].src,imgs[i].el),u=URL.createObjectURL(b),a=document.createElement('a');
+          a.href=u;a.download=`foto-${i+1}.jpg`;document.body.appendChild(a);a.click();a.remove();
+          setTimeout(()=>URL.revokeObjectURL(u),4000);
+        }catch(x){}
+        if(i<imgs.length-1)await new Promise(r=>setTimeout(r,120));
+      }
+    });
+    bar.appendChild(bx);
+  }
+  const x=document.createElement('button');x.type='button';x.className='nt-cp-x';x.setAttribute('aria-label','Fechar');x.textContent='×';
+  x.addEventListener('click',fecha);
+  bar.appendChild(x);
+  document.body.appendChild(bar);
+  arma();
+}
+function ntCopiaRica(c,e,corta){
+  const ed=c.ed;if(!ed||!navigator.clipboard?.write||!window.ClipboardItem)return false;
+  ntLazySel(c);
+  const v=ed.view,st=v.state,grupo=ntBselPos(st),{Slice,Fragment}=TT.pm.model,faixas=[];let slice;
+  if(grupo.length){const rs=ntBselIntervalos(st.doc,grupo);slice=new Slice(Fragment.from(ntBselNos(st.doc,rs)),0,0);rs.forEach(r=>faixas.push([r.from,r.to]))}
+  else{if(st.selection.empty)return false;slice=st.selection.content();st.selection.ranges.forEach(r=>faixas.push([r.$from.pos,r.$to.pos]))}
+  const pos=[];faixas.forEach(([de,ate])=>st.doc.nodesBetween(de,ate,(n,p)=>{if(n.type.name==='image'&&!pos.includes(p))pos.push(p)}));
+  if(!pos.length&&!grupo.length)return false;
+  pos.sort((a,b)=>a-b);
+  const ntImgDom=el=>el instanceof HTMLImageElement?el:el?.querySelector?.('img.nt-img')||null;
+  const imgs=pos.map(p=>({src:st.doc.nodeAt(p)?.attrs?.src||'',el:ntImgDom(v.nodeDOM(p))}));
+  const {dom,text}=v.serializeForClipboard(slice),solo=pos.length===1&&slice.content.childCount===1&&slice.content.firstChild.type.name==='image';
+  if(ntPaginaSemMarcadorCopia(c))ntRemoveMarcadoresHTML(dom);
+  const html=(async()=>{
+    await Promise.all([...dom.querySelectorAll('img')].map(async(im,i)=>{const info=imgs[i];if(!info)return;
+      try{const src=im.getAttribute('src')||info.src;im.setAttribute('src',await ntImgDados(info.el,src));im.setAttribute('data-nt-src',src)}catch(x){}}));
+    return new Blob([dom.innerHTML],{type:'text/html'});
+  })();
+  const itens={'text/html':html,'text/plain':new Blob([text],{type:'text/plain'})};
+  if(solo)itens['image/png']=ntImgParaPng(imgs[0].src,imgs[0].el);
+  e?.preventDefault();
+  navigator.clipboard.write([new ClipboardItem(itens)]).then(()=>{
+    if(imgs.length&&!solo)ntCopiaBarra(imgs);
+    else toast(solo?'Imagem copiada.':'Copiado.');
+  },()=>toast('Não consegui copiar.'));
+  if(corta){if(grupo.length)ntBselApaga(v,grupo);else v.dispatch(st.tr.deleteSelection().scrollIntoView())}
+  return true;
+}
+async function ntInsereImagem(arquivo,pos,c=NT){
+  const ed=c.ed;if(!ed||!arquivo)return;
+  const posAlvo=pos??ed.state.selection.from;
+  const blob=await ntImgComprime(arquivo);
+  if(!c.ed)return;
+  const nome='nota-'+smId()+'.jpg';
+  await ntImgSalvaCache(nome,blob);
+  if(!c.ed)return;
+  ntImgMarcaEnvio(nome,true);
+  const st=c.ed.state,p=ntPontoImagem(st,posAlvo),tr=st.tr;
+  const $p=st.doc.resolve(p);let emToggle=false;
+  for(let d=$p.depth;d>0;d--)if($p.node(d).type.name==='details'){emToggle=true;break}
+  const no=st.schema.nodes.image.create({src:'./img/'+nome,...(emToggle?{largura:100}:{})}),antes=tr.doc.resolve(p).nodeBefore;
+  let posNo=p;
+  if(antes?.type.name==='paragraph'&&!antes.content.size){posNo=p-antes.nodeSize;tr.replaceWith(posNo,p,no)}else tr.insert(p,no);
+  try{tr.setSelection(TT.pm.state.NodeSelection.create(tr.doc,posNo))}catch(x){}   // 1.67: a imagem recém-anexada fica selecionada
+  c.ed.view.dispatch(tr.scrollIntoView());
+  try{
+    const nomeFinal=await ntImgEnvia(blob,nome);
+    if(nomeFinal&&nomeFinal!==nome&&c.ed){
+      const doc=c.ed.state.doc,tr2=c.ed.state.tr;let trocou=false;
+      doc.descendants((n,np)=>{if(n.type.name==='image'&&n.attrs.src==='./img/'+nome){tr2.setNodeMarkup(np,undefined,{...n.attrs,src:'./img/'+nomeFinal});trocou=true}});
+      if(trocou)c.ed.view.dispatch(tr2);
+    }
+    ntImgPendMarca(nome,false);ntImgMarcaEnvio(nome,false);
+  }catch(e){
+    ntImgMarcaEnvio(nome,false);
+    if(e?.chave){toast('A chave do GitHub foi recusada (401).');return}
+    ntImgPendMarca(nome,true);
+    toast('Imagem salva neste aparelho; será enviada assim que conectar.');
+  }
+}
+function ntEscolheImagem(c=NT){
+  // 1.49: o seletor fica no body (fora do editor, que pode ser redesenhado) e é aberto direto no gesto do usuário (galeria/câmera no celular).
+  c.posImg=c.ed.state.selection.from;
+  let i=document.getElementById('nt_arquivo');
+  if(!i){i=document.createElement('input');i.type='file';i.accept='image/*';i.id='nt_arquivo';i.className='nt-arquivo';i.tabIndex=-1;i.setAttribute('aria-hidden','true');document.body.appendChild(i);
+    const ok=()=>{const f=i.files[0];i.value='';const k=i._c;if(f&&k?.ed)ntInsereImagem(f,k.posImg,k)};
+    i.addEventListener('change',ok);i.addEventListener('input',()=>{if(i.files[0])ok()})}
+  i._c=c;i.click();
+}
+function ntImgsPagina(c){
+  const out=[],pilha=[],txt=n=>!n?'':n.type==='text'?(n.text||''):(n.content||[]).map(txt).join('');
+  const anda=n=>{
+    if(!n||typeof n!=='object')return;
+    if(n.type==='details'){
+      const sm=(n.content||[]).find(x=>x.type==='detailsSummary'),ct=(n.content||[]).find(x=>x.type==='detailsContent');
+      pilha.push(txt(sm).trim());
+      if(ct)anda(ct);
+      pilha.pop();
+      return;
+    }
+    if(n.type==='image'){
+      const nome=ntNomeImg(n.attrs?.src),src=(nome&&window.BCBR?.imgPronta?.(nome))||n.attrs?.src||'';
+      out.push({src,nome,desc:pilha.length?pilha[pilha.length-1]:''});
+      return;
+    }
+    for(const f of n.content||[])anda(f);
+  };
+  const raiz=ntLazyJson(c);
+  if(Array.isArray(raiz)){for(const b of raiz)anda(b.conteudo||b)}
+  else anda(raiz);
+  return out;
+}
+
+// Imagem: nó próprio (largura em %, arquivo vem do repositório privado via ./img/…, com o plano B do shim se o service worker falhar).
+function ntImagem(){
+  return TT.ext.Image.extend({
+    parseHTML(){return [{tag:'img[src^="./img/"]'},{tag:'img[data-nt-src^="./img/"]'}]},   // imagens de fora (Word, páginas) não entram; a cópia 1.56 traz data URL + data-nt-src
+    addAttributes(){return {...this.parent?.(),src:{default:null,parseHTML:el=>el.getAttribute('data-nt-src')||el.getAttribute('src')},largura:{default:null,parseHTML:el=>{const v=parseInt(el.getAttribute('data-largura'),10);return v>=10&&v<=100?v:null},renderHTML:a=>a.largura?{'data-largura':a.largura}:{}}}},
+    addNodeView(){return ({node,view,getPos})=>{
+      const wrap=document.createElement('div');wrap.className='nt-img-wrap';
+      const img=document.createElement('img');img.className='nt-img';img.alt='Imagem da nota';img.draggable=false;img.loading='lazy';img.decoding='async';
+      wrap.appendChild(img);
+      const pinta=n=>{
+        const nome=ntNomeImg(n.attrs.src);
+        wrap.dataset.img=nome;
+        img.src=(nome&&window.BCBR?.imgPronta?.(nome))||n.attrs.src||'';
+        wrap.style.width=n.attrs.largura?n.attrs.largura+'%':'';
+        img.style.width=n.attrs.largura?'100%':'';
+        const env=!!(nome&&NT_IMG_ENVIANDO.has(nome));
+        wrap.classList.toggle('enviando',env);
+        const ph=wrap.querySelector('.nt-img-ph');
+        if(env&&!ph){const el=document.createElement('span');el.className='nt-img-ph';el.innerHTML='<span class="nt-giro"></span>Salvando…';wrap.appendChild(el)}
+        else if(!env&&ph)ph.remove();
+      };
+      pinta(node);let atual=node,limpaArrasto=null;
+      for(const c of ['nw','ne','sw','se']){
+        const h=document.createElement('span');h.className='nt-img-h';h.dataset.c=c;h.contentEditable='false';
+        h.addEventListener('pointerdown',e=>{
+          if(e.pointerType==='mouse'&&e.button!==0)return;
+          e.preventDefault();e.stopPropagation();
+          limpaArrasto?.();
+          try{h.setPointerCapture?.(e.pointerId)}catch(x){}
+          const startX=e.clientX,startW=img.getBoundingClientRect().width||wrap.getBoundingClientRect().width;
+          const maxW=wrap.parentElement?.clientWidth||708,sign=(c==='ne'||c==='se')?1:-1;
+          let lastPct=null;
+          wrap.classList.add('resizing');
+          const move=ev=>{
+            const minPx=Math.min(60,maxW*0.15);
+            const newPx=Math.max(minPx,Math.min(maxW,startW+sign*(ev.clientX-startX)));
+            lastPct=Math.max(10,Math.min(100,Math.round((newPx/maxW)*100)));
+            wrap.style.width=lastPct+'%';img.style.width='100%';
+          };
+          const fim=()=>{
+            limpaArrasto?.();limpaArrasto=null;
+            wrap.classList.remove('resizing');
+            if(lastPct===null)return;
+            const pos=typeof getPos==='function'?getPos():null;
+            if(typeof pos!=='number')return;
+            const cur=view.state.doc.nodeAt(pos);
+            if(cur&&cur.type===atual.type&&cur.attrs.largura!==lastPct){
+              const tr=view.state.tr.setNodeMarkup(pos,undefined,{...cur.attrs,largura:lastPct});
+              try{tr.setSelection(TT.pm.state.NodeSelection.create(tr.doc,pos))}catch(x){}
+              view.dispatch(tr);
+            }
+          };
+          const cancel=()=>{limpaArrasto?.();limpaArrasto=null;wrap.classList.remove('resizing');pinta(atual)};
+          h.addEventListener('pointermove',move);h.addEventListener('pointerup',fim);h.addEventListener('pointercancel',cancel);
+          window.addEventListener('pointermove',move);window.addEventListener('pointerup',fim);window.addEventListener('pointercancel',cancel);
+          limpaArrasto=()=>{
+            h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',fim);h.removeEventListener('pointercancel',cancel);
+            window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',fim);window.removeEventListener('pointercancel',cancel);
+          };
+        });
+        wrap.appendChild(h);
+      }
+      return {dom:wrap,ignoreMutation:()=>true,stopEvent:e=>!!(e.target instanceof Element&&e.target.closest('.nt-img-h')),update(n){if(n.type!==atual.type)return false;if(n.attrs.src!==atual.attrs.src||n.attrs.largura!==atual.attrs.largura)pinta(n);atual=n;return true},destroy(){limpaArrasto?.();limpaArrasto=null}};
+    }},
+  }).configure({inline:false,allowBase64:false});
+}
+
+function ntDestaque(){
+  return TT.Node.create({name:'callout',group:'block',content:'block+',defining:true,
+    addAttributes(){return {icone:{default:'💡',parseHTML:el=>el.getAttribute('data-icone')||'💡',renderHTML:a=>({'data-icone':a.icone})}}},
+    parseHTML(){return [{tag:'div[data-type="callout"]',contentElement:'.nt-callout-c'}]},
+    renderHTML({node,HTMLAttributes}){return ['div',TT.mergeAttributes(HTMLAttributes,{'data-type':'callout',class:'nt-callout'}),['span',{class:'nt-callout-i',contenteditable:'false'},node.attrs.icone],['div',{class:'nt-callout-c'},0]]},
+  });
+}
+// Toggle: aberto/fechado fica no DOM (classe is-open) e no aparelho; nunca no documento.
+function ntToggle(){
+  return TT.ext.Details.extend({
+    addNodeView(){return ({node})=>{
+      const dom=document.createElement('div');dom.setAttribute('data-type','details');
+      const tg=document.createElement('button');tg.type='button';tg.className='nt-seta';tg.setAttribute('aria-label','Abrir ou fechar o toggle');tg.textContent='▶';
+      const conteudo=document.createElement('div');conteudo.className='nt-tgl-c';dom.append(tg,conteudo);
+      let id=node.attrs.id;const poe=()=>{if(id)dom.dataset.id=id;ntPoeAberto(dom,ntAberto(id),true)};poe();
+      tg.addEventListener('mousedown',e=>e.preventDefault());   // não rouba o foco do editor (teclado do celular não aparece)
+      tg.addEventListener('click',()=>{const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(id,a)});
+      return {dom,contentDOM:conteudo,
+        ignoreMutation:m=>m.type==='selection'?false:tg.contains(m.target)||!dom.contains(m.target)||dom===m.target,
+        update(n){if(n.type!==node.type)return false;if(n.attrs.id!==id){id=n.attrs.id;poe()}return true}};
+    }},
+  });
+}
+// Identificação: todo bloco de TOPO e todo toggle (em qualquer nível) tem `id`; repetido (cópia/divisão) ganha id novo.
+const NT_COM_ID=['paragraph','heading','details','bulletList','orderedList','taskList','blockquote','callout','table','image','horizontalRule','paginaLink'];
+function ntIds(){
+  const {Plugin,PluginKey}=TT.pm.state;
+  return TT.Extension.create({name:'idBloco',
+    addGlobalAttributes(){return [{types:NT_COM_ID,attributes:{id:{default:null,parseHTML:el=>el.getAttribute('data-id'),renderHTML:a=>a.id?{'data-id':a.id}:{}}}}]},
+    addProseMirrorPlugins(){return [new Plugin({key:new PluginKey('idBloco'),appendTransaction(trs,antes,depois){
+      if(!trs.some(t=>t.docChanged))return null;
+      const vistos=new Set(),tr=depois.tr;let mudou=false;
+      depois.doc.descendants((n,pos,pai)=>{
+        if(!NT_COM_ID.includes(n.type.name))return !n.isTextblock&&n.type.name!=='table';
+        const precisa=pai===depois.doc||n.type.name==='details';let id=n.attrs.id;
+        if(id&&vistos.has(id))id=null;
+        if(!id&&precisa){id=ntNovoId();tr.setNodeMarkup(pos,undefined,{...n.attrs,id});mudou=true}
+        if(id)vistos.add(id);
+        if(n.isTextblock||n.type.name==='table')return false;
+      });
+      return mudou?tr.setMeta('addToHistory',false):null}})]},
+  });
+}
+
+// 1.57: recuo de bloco (Tab/Shift+Tab). `indent` (1, 2…; ausente = 0) em qualquer bloco de topo/toggle/destaque/citação: o bloco recuado é "filho" do anterior
+// menos recuado (como no Notion), sem mudar o schema nem o formato salvo ({id,atualizado,conteudo}; conteudo.attrs.indent). Máx. 1 nível abaixo do anterior;
+// o plugin normaliza (1º do pai sem recuo; colar/mover/apagar nunca deixam salto). A aparência é uma decoração (classe nt-rec + --rec), válida p/ nodeviews.
+function ntRecuoExt(){
+  return TT.Extension.create({name:'recuoBloco',
+    addGlobalAttributes(){return [{types:NT_COM_ID,attributes:{indent:{default:null,keepOnSplit:true,parseHTML:el=>{const n=parseInt(el.getAttribute('data-indent'),10);return n>0?Math.min(n,8):null},renderHTML:a=>a.indent?{'data-indent':a.indent}:{}}}}]},
+    addProseMirrorPlugins(){
+      const {Plugin,PluginKey}=TT.pm.state,{Decoration,DecorationSet}=TT.pm.view,K=new PluginKey('recuoDeco');
+      const calc=doc=>{
+        const d=[];doc.descendants((n,pos,pai)=>{
+          if(n.isText||n.isTextblock||n.type.name==='table'){if(n.attrs?.indent>0&&pai&&NT_PAIS.has(pai.type.name))d.push(Decoration.node(pos,pos+n.nodeSize,{class:'nt-rec',style:'--rec:'+n.attrs.indent}));return false}
+          if(n.attrs?.indent>0&&pai&&NT_PAIS.has(pai.type.name))d.push(Decoration.node(pos,pos+n.nodeSize,{class:'nt-rec',style:'--rec:'+n.attrs.indent}));
+        });
+        return d.length?DecorationSet.create(doc,d):DecorationSet.empty;
+      };
+      return [new Plugin({key:K,state:{init:(_,s)=>calc(s.doc),apply(tr,set,_,s){return tr.docChanged?calc(s.doc):set}},props:{decorations(s){return K.getState(s)}}}),
+      new Plugin({key:new PluginKey('recuoNorm'),appendTransaction(trs,antes,depois){
+        if(!trs.some(t=>t.docChanged))return null;
+        const tr=depois.tr;let mudou=false;
+        const norm=(pai,ini)=>{
+          let ant=-1;
+          pai.forEach((n,off,i)=>{
+            const x=n.attrs?.indent||0,ok=Math.min(x,i?ant+1:0);ant=ok;
+            if(ok!==x){tr.setNodeMarkup(ini+off,undefined,{...n.attrs,indent:ok||null});mudou=true}
+          });
+        };
+        norm(depois.doc,0);
+        depois.doc.descendants((pai,pp)=>{if(pai.isTextblock||pai.type.name==='table')return false;if(NT_PAIS.has(pai.type.name))norm(pai,pp+1)});
+        return mudou?tr.setMeta('addToHistory',false):null}})];
+    },
+  });
+}
+
+// "> " no começo da linha vira toggle (citação fica no menu "/")
+// 1.53: "> " na linha que já tem texto (ou vazia) vira toggle com o texto como título, como no Notion. No 1º parágrafo de um item de lista (onde um
+// toggle não cabe) o item inteiro vira o toggle e o que havia dentro dele (lista aninhada etc.) vira o conteúdo; a lista se divide em volta dele.
+function ntLinhaViraToggle({tr,dispatch,state}){
+  const $=tr.selection.$from,tb=$.parent,N=state.schema.nodes,d=$.depth,pai=$.node(d-1);
+  if(!tb.isTextblock||!['paragraph','heading'].includes(tb.type.name))return false;
+  const noItem=ntEhItem(pai)&&$.index(d-1)===0;
+  if(!noItem&&!pai.canReplaceWith($.index(d-1),$.index(d-1)+1,N.details))return false;
+  if(!dispatch)return true;
+  const id=tb.attrs.id||null,filhos=noItem?pai.content.cut(tb.nodeSize):null,resto=filhos&&filhos.childCount?filhos:N.paragraph.create(),
+    det=N.details.create({id},[N.detailsSummary.create(null,tb.content),N.detailsContent.create(null,resto)]);
+  ntAbertoSalva(id,false);let pos=$.before();
+  if(!noItem)tr.replaceWith(pos,pos+tb.nodeSize,det);
+  else{
+    const lista=$.node(d-2),listaPos=$.before(d-2),antes=lista.content.cut(0,$.before(d-1)-$.start(d-2)),depois=lista.content.cut($.after(d-1)-$.start(d-2)),partes=[];
+    if(antes.childCount)partes.push(lista.copy(antes));
+    pos=listaPos+(partes[0]?.nodeSize||0);partes.push(det);
+    if(depois.childCount)partes.push(lista.type.create(antes.childCount?{...lista.attrs,id:null}:lista.attrs,depois));
+    tr.replaceWith(listaPos,listaPos+lista.nodeSize,partes);
+  }
+  tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,pos+2+$.parentOffset));return true;
+}
+function ntToggleViraLista({tr,dispatch,state}){
+  const $=tr.selection.$from,sum=$.parent,N=state.schema.nodes;
+  if(sum.type.name!=='detailsSummary')return false;
+  const d=$.depth-1,det=$.node(d),pai=$.node(d-1),idx=$.index(d-1);
+  if(!pai.canReplaceWith(idx,idx+1,N.bulletList))return false;
+  if(!dispatch)return true;
+  const ini=$.before(d),cont=det.lastChild,itemFilhos=[N.paragraph.create(null,sum.content)],extras=[];
+  const vazio=cont.childCount===1&&cont.firstChild.type.name==='paragraph'&&!cont.firstChild.content.size;
+  if(!vazio)cont.forEach(n=>{
+    if(['paragraph','bulletList','orderedList','taskList','blockquote'].includes(n.type.name))itemFilhos.push(n);else extras.push(n);
+  });
+  const lista=N.bulletList.create(null,[N.listItem.create(null,itemFilhos)]);
+  tr.replaceWith(ini,ini+det.nodeSize,[lista,...extras]);
+  try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,ini+3+$.parentOffset))}catch(e){}
+  return true;
+}
+function ntRegraToggle(){
+  return TT.Extension.create({name:'regraToggle',addInputRules(){return [
+    new TT.InputRule({find:/^\s*>\s$/,handler:({range,chain})=>{chain().deleteRange(range).command(ntLinhaViraToggle).run()}}),
+    new TT.InputRule({find:/^\s*-\s$/,handler:({state,range,chain})=>{if(state.selection.$from.parent.type.name!=='detailsSummary')return null;chain().deleteRange(range).command(ntToggleViraLista).run()}})
+  ]}});
+}
+function ntAtalhos(c){
+  return TT.Extension.create({name:'atalhosNotas',priority:1000,addKeyboardShortcuts(){return {
+    'Mod-Shift-h':()=>{const u=ntCorPadrao()||{tipo:'fundo',cor:'amarelo'};ntAplicaCor(this.editor,u.tipo,u.cor);return true},
+    'Mod-k':()=>{ntLink(c);return true},
+    'Mod-a':()=>{   // dentro de um toggle: primeiro seleciona só esse bloco; repetir seleciona a página inteira
+      const s=this.editor.state.selection;if(s.node)return false;
+      for(let d=s.$from.depth;d>0;d--)if(s.$from.node(d).type.name==='details')return this.editor.commands.setNodeSelection(s.$from.before(d));
+      return false;
+    },
+    'Backspace':()=>ntToggleParaParagrafo(this.editor,true)||ntBackspaceNoToggle(this.editor),
+    'Delete':()=>ntToggleParaParagrafo(this.editor,false),
+    'Enter':()=>ntDivideToggle(this.editor),
+    'Mod-Alt-t':()=>ntTodosNo(c),'Mod-Enter':()=>ntToggleCursor(c),
+    'Tab':()=>ntTab(this.editor,false),'Shift-Tab':()=>ntTab(this.editor,true)}}});
+}
+function ntToggleParaParagrafo(ed,comTexto=false){
+  const {state,view}=ed,s=state.selection,$=s.$from;
+  if(!s.empty||$.parent.type.name!=='detailsSummary'||$.parentOffset!==0)return false;
+  if(!comTexto&&$.parent.content.size)return false;
+  const det=$.node($.depth-1),ini=$.before($.depth-1),cont=det.lastChild,N=state.schema.nodes;
+  let vazio=true;cont.forEach(n=>{if(n.type.name!=='paragraph'||n.content.size)vazio=false});
+  const attrs=det.attrs.indent?{indent:det.attrs.indent}:null;
+  const tr=state.tr,nos=[N.paragraph.create(attrs,$.parent.content)];
+  if(!vazio)cont.forEach(n=>nos.push(n));
+  tr.replaceWith(ini,ini+det.nodeSize,nos);
+  try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,ini+1))}catch(e){}
+  view.dispatch(tr.scrollIntoView());return true;
+}
+function ntBackspaceNoToggle(ed){
+  const {state,view}=ed,s=state.selection,$=s.$from;
+  if(!s.empty||$.parentOffset!==0||$.depth<2||$.parent.type.name!=='paragraph')return false;
+  const cont=$.node($.depth-1);
+  if(cont.type.name!=='detailsContent'||$.index($.depth-1)!==0)return false;
+  const det=$.node($.depth-2),detIni=$.before($.depth-2),sumFim=detIni+det.firstChild.nodeSize;
+  const p=$.parent,pIni=$.before(),pFim=$.after(),tr=state.tr;
+  if(p.content.size){
+    if(cont.childCount>1)tr.delete(pIni,pFim);
+    else tr.replaceWith(pIni,pFim,state.schema.nodes.paragraph.create());
+    tr.insert(sumFim,p.content);
+  }else if(cont.childCount>1){
+    tr.delete(pIni,pFim);
+  }
+  try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,sumFim))}catch(e){}
+  view.dispatch(tr.scrollIntoView());return true;
+}
+function ntDivideToggle(ed){
+  if(document.querySelector('.nt-slash'))return false;
+  const {state,view}=ed,s=state.selection,$=s.$from;
+  if($.parent.type.name!=='detailsSummary'||!$.sameParent(s.$to))return false;
+  if(s.empty&&$.parentOffset===$.parent.content.size){
+    // 1.74: Enter no FIM do título do toggle (aberto ou fechado, vazio ou com conteúdo) gera outro toggle logo abaixo; título vazio num toggle vazio sai para parágrafo.
+    const det=$.node($.depth-1),cont=det.lastChild,N=state.schema.nodes,ini=$.before($.depth-1);
+    const vazio=cont.childCount===1&&cont.firstChild.type.name==='paragraph'&&!cont.firstChild.content.size;
+    const tr=state.tr,fim=ini+det.nodeSize;
+    if(vazio&&!$.parent.content.size){
+      if($.node($.depth-2).canReplaceWith($.index($.depth-2),$.index($.depth-2)+1,N.paragraph)){tr.replaceWith(ini,fim,N.paragraph.create());tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,ini+1));view.dispatch(tr.scrollIntoView());return true}
+      return false;
+    }
+    const novo=N.details.create({...det.attrs,id:null},[N.detailsSummary.create(null),N.detailsContent.create(null,[N.paragraph.create()])]);
+    tr.insert(fim,novo);
+    try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,fim+2))}catch(x){}
+    view.dispatch(tr.scrollIntoView());return true;
+  }
+  const tr=state.tr;
+  if(!s.empty)tr.delete(s.from,s.to);
+  const pos=tr.selection.from,$p=tr.doc.resolve(pos),sum=$p.parent,det=$p.node($p.depth-1);
+  if(sum.type.name!=='detailsSummary'||det.type.name!=='details')return false;
+  const depois=sum.content.cut($p.parentOffset),sumFim=$p.end(),detFim=$p.after($p.depth-1),N=state.schema.nodes,passos=tr.steps.length;
+  if(pos<sumFim)tr.delete(pos,sumFim);
+  const ins=tr.mapping.slice(passos).map(detFim),novo=N.details.create({...det.attrs,id:null},[N.detailsSummary.create(null,depois),N.detailsContent.create(null,[N.paragraph.create()])]);
+  tr.insert(ins,novo);
+  try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,ins+2))}catch(e){}
+  view.dispatch(tr.scrollIntoView());return true;
+}
+// Link (Ctrl+K ou botão da barra): campo ao lado do botão (prompt() não existe no WebView do APK).
+function ntLink(c){
+  const ed=c.ed,{from,to,empty}=ed.state.selection;
+  if(empty&&!ed.isActive('link')){toast('Selecione o texto que vai virar link.');return}
+  c.linkSel={from,to};
+  const pop=c.barra.querySelector('.nt-link'),i=pop.querySelector('.nt-link-in');i.value=ed.getAttributes('link').href||'';
+  c.barra.querySelector('.nt-paleta').hidden=true;
+  ntPopPos(pop,c.barra.querySelector('[data-m="cor"]'));i.focus();i.select();
+}
+function ntLinkAplica(c,url){
+  const u=String(url||'').trim();c.barra.querySelector('.nt-link').hidden=true;
+  const ch=c.ed.chain().focus().setTextSelection(c.linkSel).extendMarkRange('link');
+  if(!u||u==='https://')ch.unsetLink().run();else ch.setLink({href:/^[a-z][a-z0-9+.-]*:/i.test(u)?u:'https://'+u}).run();
+}
+function ntLinkCancela(c){c.barra.querySelector('.nt-link').hidden=true;c.ed.chain().focus().setTextSelection(c.linkSel).run()}
+// Janelinha (link, cores) fixa na tela, logo abaixo do botão: a barra rola na horizontal no celular e cortaria uma janelinha absoluta.
+function ntPopPos(pop,bt){
+  pop.hidden=false;const r=bt.getBoundingClientRect();
+  pop.style.top=Math.max(8,Math.min(r.bottom+6,innerHeight-pop.offsetHeight-8))+'px';
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px';
+}
+
+// ----- Menu "/" -----
+const NT_SLASH=[
+  ['Título 1','Título grande','h1 titulo 1 #',ed=>ed.setNode('heading',{level:1})],
+  ['Título 2','Título médio','h2 titulo 2 ##',ed=>ed.setNode('heading',{level:2})],
+  ['Título 3','Título pequeno','h3 titulo 3 ###',ed=>ed.setNode('heading',{level:3})],
+  ['Texto','Parágrafo simples','texto paragrafo',ed=>ed.setParagraph()],
+  ['Toggle','Bloco que abre e fecha','toggle >',ed=>ed.setDetails()],
+  ['Lista','Lista com bolinhas','lista bolinhas -',ed=>ed.toggleBulletList()],
+  ['Lista numerada','1, 2, 3…','lista numerada 1.',ed=>ed.toggleOrderedList()],
+  ['Checklist','Lista de tarefas','checklist tarefas []',ed=>ed.toggleTaskList()],
+  ['Citação','Trecho em destaque lateral','citacao quote',ed=>ed.toggleBlockquote()],
+  ['Destaque','Caixa com ícone e fundo','destaque callout aviso',ed=>ed.wrapIn('callout')],
+  ['Divisória','Linha horizontal','divisoria linha ---',ed=>ed.setHorizontalRule()],
+  ['Tabela','Tabela 3×3 com linha de cabeçalho','tabela table grade colunas linhas',ed=>ed.insertTable({rows:3,cols:3,withHeaderRow:true})],
+  ['Imagem','Enviar uma imagem','imagem foto',null],
+  ['Página','Nova página, aberta num painel','pagina page subpagina',null],
+  ['Frase','Inserir uma frase-padrão salva','frase laudo modelo padrao',null],
+  ['Importar do Notion','Escolher exportação HTML (.zip ou .html)','importar notion zip html',null],
+];
+const ntSemAcento=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// Menu flutuante de sugestões ("/" blocos, "@" lembretes). itens(query) -> [[título, subtítulo, ...]]; comando(editor,range,item).
+function ntSugestao(c,{nome,char,itens,comando,allow,allowSpaces=false,semVazio=false}){
+  return TT.Extension.create({name:nome,addProseMirrorPlugins(){
+    let menu=null,lista=[],sel=0,props=null;
+    const pinta=()=>{
+      if(semVazio&&!lista.length){menu.hidden=true;return}
+      menu.hidden=false;
+      menu.innerHTML=lista.length?lista.map((it,i)=>`<button type="button" class="nt-slash-it${i===sel?' sel':''}" data-i="${i}"><b>${esc(it[0])}</b><small>${esc(it[1])}</small></button>`).join(''):'<div class="nt-slash-vazio">Nada encontrado</div>';
+      const r=props.clientRect?.();if(r){menu.style.left=Math.max(8,Math.min(r.left,innerWidth-250))+'px';const abaixo=r.bottom+6;menu.style.top=(abaixo+260>innerHeight&&r.top>270?r.top-Math.min(260,menu.offsetHeight||260)-6:abaixo)+'px'}
+      menu.querySelector('.sel')?.scrollIntoView({block:'nearest'});
+    };
+    const fecha=()=>{menu?.remove();menu=null};
+    return [TT.Suggestion({editor:this.editor,char,allowSpaces,pluginKey:new TT.pm.state.PluginKey(nome),allow,
+      items:({query})=>itens(query),
+      command:({editor,range,props:it})=>comando(editor,range,it),
+      render:()=>({
+        onStart:p=>{props=p;lista=p.items;sel=0;menu=document.createElement('div');menu.className='nt-slash';menu.setAttribute('role','listbox');
+          menu.addEventListener('mousedown',e=>e.preventDefault());
+          menu.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)props.command(lista[+b.dataset.i])});
+          c.el.appendChild(menu);pinta()},
+        onUpdate:p=>{props=p;lista=p.items;sel=Math.min(sel,Math.max(0,lista.length-1));pinta()},
+        onKeyDown:({event:e})=>{
+          if(e.key==='Escape'){fecha();return true}
+          if(!lista.length)return false;
+          if(e.key==='ArrowDown'){sel=(sel+1)%lista.length;pinta();return true}
+          if(e.key==='ArrowUp'){sel=(sel-1+lista.length)%lista.length;pinta();return true}
+          if(e.key==='Enter'||e.key==='Tab'){props.command(lista[sel]);return true}
+          return false},
+        onExit:fecha,
+      })})];
+  }});
+}
+const ntSlash=c=>ntSugestao(c,{nome:'slashNotas',char:'/',
+  allow:({state,range})=>state.doc.resolve(range.from).parent.type.name!=='detailsSummary',
+  itens:query=>{const q=ntSemAcento(query);return NT_SLASH.filter(it=>!(c.pagina&&c.pagina!=='notas'&&['Página','Importar do Notion'].includes(it[0]))&&!(it[0]==='Tabela'&&c.ed?.isActive('table'))&&(!q||ntSemAcento(it[0]+' '+it[2]).includes(q)))},   // criar/importar páginas pela principal
+  comando:(editor,range,it)=>{
+    const ch=editor.chain().focus().deleteRange(range);
+    if(it[3]){it[3](ch).run();return}
+    ch.run();if(it[0]==='Página')ntPaginaDoSlash(c);else if(it[0]==='Frase')ntFrasesEscolhe(c);else if(it[0]==='Importar do Notion')ntNotionEscolhe();else ntEscolheImagem(c);
+  }});
+
+// ----- Barra fixa de formatação (no topo da página e no painel de cada página) + barra da imagem -----
+// Os botões não roubam o foco: mousedown é cancelado (só o campo do link recebe foco). Sem bolha ao selecionar texto (1.41).
+const NT_BARRA=[
+  ['bold','<b>B</b>','Negrito (Ctrl+B)'],['italic','<i>I</i>','Itálico (Ctrl+I)'],['underline','<u>U</u>','Sublinhado (Ctrl+U)'],['strike','<s>S</s>','Tachado (Ctrl+Shift+S)'],
+  ['cor','A▾','Cor do texto e realce (Ctrl+Shift+H aplica a cor padrão)'],
+  ['toggle','▸','Toggle (> )'],['ul','•≡','Lista com marcadores (- )'],['ol','1≡','Lista numerada (1. )'],null,
+  ['frase','✚<span class="nt-bt-t"> Frase</span>','Salvar o texto selecionado como frase-padrão (insira com /Frase)'],['frases','📋','Gerenciar frases-padrão'],['hist','🕘<span class="nt-bt-t"> Histórico</span>','Histórico de versões das notas'],null,
+  ['atalhos','⌨<span class="nt-bt-t"> Atalhos</span>','Atalhos e funções (Ctrl+/)']];
+const NT_BARRA_OCULTA=['frase','frases','hist','atalhos'];   // 1.49/1.50: escondidos da barra (Histórico e Atalhos foram para o menu ⋯)
+const NT_BARRA_ATIVO={bold:'bold',italic:'italic',underline:'underline',strike:'strike',toggle:'details',ul:'bulletList',ol:'orderedList'};
+// Paleta: cada cor é uma linha com amostra grande na cor de verdade (A para texto, quadrado cheio para fundo), o nome e a estrela que a faz padrão do Ctrl+Shift+H.
+// (As variáveis --ntc-/--ntb- valem também em .nt-barra no CSS: a paleta fica fora do .nt-ed.)
+const ntPaletaHtml=tipo=>NT_CORES.map(([k,n])=>`<div class="nt-cor"><button type="button" class="nt-sw" data-cor="${tipo}:${k}" title="${n}" aria-label="${tipo==='texto'?'Texto':'Fundo'} ${n}"><span class="nt-amo ${tipo}" style="${tipo==='texto'?`color:var(--ntc-${k})`:`background:var(--ntb-${k})`}">${tipo==='texto'?'A':''}</span><span class="nt-nome">${n}</span></button><button type="button" class="nt-star" data-padrao="${tipo}:${k}" title="Definir como cor padrão do Ctrl+Shift+H" aria-label="Definir ${tipo==='texto'?'texto':'fundo'} ${n} como padrão do Ctrl+Shift+H" aria-pressed="false">☆</button></div>`).join('');
+function ntPaletaPinta(c){
+  const pad=ntCorPadrao();
+  for(const st of c.barra?.querySelectorAll('.nt-star')||[]){const on=!!pad&&st.dataset.padrao===pad.tipo+':'+pad.cor;st.classList.toggle('on',on);st.textContent=on?'★':'☆';st.setAttribute('aria-pressed',String(on))}
+}
+function ntBarra(c){
+  const b=document.createElement('div'),sw=ntPaletaHtml;
+  b.className='nt-barra';
+  b.innerHTML=`<div class="nt-barra-l" role="toolbar" aria-label="Formatação">${NT_BARRA.filter(x=>x&&!NT_BARRA_OCULTA.includes(x[0])).map(x=>`<button type="button" data-m="${x[0]}" title="${x[2]}" aria-label="${x[2]}">${x[1]}</button>`).join('')}</div>
+    <div class="nt-pop nt-link" hidden><input type="text" class="nt-link-in" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Endereço do link (vazio remove)" aria-label="Endereço do link"><button type="button" data-m="link-ok" title="Aplicar">OK</button><button type="button" data-m="link-x" title="Cancelar">✕</button></div>
+    <div class="nt-pop nt-paleta" hidden><div class="nt-paleta-t">Cor do texto</div><div class="nt-paleta-l">${sw('texto')}</div><div class="nt-paleta-t">Cor de fundo (realce)</div><div class="nt-paleta-l">${sw('fundo')}</div><div class="nt-paleta-dica">☆ marca a cor padrão do Ctrl+Shift+H (clique de novo para desmarcar)</div><button type="button" class="nt-sem-cor" data-cor="nenhuma">Sem cor</button></div>`;
+  b.addEventListener('mousedown',e=>{if(!e.target.closest('input'))e.preventDefault()});
+  const inp=b.querySelector('.nt-link-in'),pop=b.querySelector('.nt-link'),pal=b.querySelector('.nt-paleta');
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){e.preventDefault();ntLinkAplica(c,e.target.value)}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ntLinkCancela(c)}
+  });
+  inp.addEventListener('blur',()=>setTimeout(()=>{if(!pop.contains(document.activeElement))pop.hidden=true},150));   // clicou fora: fecha
+  b.addEventListener('click',e=>{
+    const bt=e.target.closest('button');if(!bt||!c.ed)return;const m=bt.dataset.m,ch=()=>c.ed.chain().focus();
+    if(m==='link-ok'){ntLinkAplica(c,inp.value);return}
+    if(m==='link-x'){ntLinkCancela(c);return}
+    if(bt.dataset.padrao){const[t,k]=bt.dataset.padrao.split(':'),p=ntCorPadraoSet(t,k);ntPaletaPinta(c);toast(p?`Ctrl+Shift+H agora aplica ${t==='texto'?'a cor de texto':'o fundo'} ${NT_CORES.find(x=>x[0]===k)[1].toLowerCase()}.`:'Cor padrão removida: Ctrl+Shift+H volta ao fundo amarelo.');return}
+    if(bt.dataset.cor){if(bt.dataset.cor==='nenhuma')ntSemCor(c.ed);else{const[t,k]=bt.dataset.cor.split(':');ntAplicaCor(c.ed,t,k)}pal.hidden=true;ntBarraPinta(c);return}
+    if(!m)return;
+    if(m==='bold')ch().toggleBold().run();else if(m==='italic')ch().toggleItalic().run();else if(m==='underline')ch().toggleUnderline().run();else if(m==='strike')ch().toggleStrike().run();
+    else if(m==='toggle'){if(c.ed.isActive('details'))ch().unsetDetails().run();else ch().command(ntLinhaViraToggle).run()}
+    else if(m==='ul'){if(c.ed.state.selection.$from.parent.type.name==='detailsSummary')ch().command(ntToggleViraLista).run();else ch().toggleBulletList().run()}
+    else if(m==='ol')ch().toggleOrderedList().run();
+    else if(m==='cor'){if(pal.hidden){pop.hidden=true;ntPaletaPinta(c);ntPopPos(pal,bt)}else pal.hidden=true;return}
+    else if(m==='atalhos'){ntAtalhosAbre();return}
+    else if(m==='frase'){ntFraseSalvaSel(c);return}
+    else if(m==='frases'){ntFrasesGerencia();return}
+    else if(m==='hist'){ntHistAbre(c);return}
+    ntBarraPinta(c);
+  });
+  c.barra=b;return b;
+}
+// Estado ativo dos botões (negrito, título, lista…) conforme o cursor/seleção.
+function ntBarraPinta(c){
+  const e=c.ed,b=c.barra;if(!e||!b)return;
+  for(const bt of b.querySelectorAll('.nt-barra-l [data-m]')){
+    const m=bt.dataset.m;let on=false;
+    try{on=m==='cor'?!!(e.getAttributes('textStyle').color||e.getAttributes('textStyle').backgroundColor):NT_BARRA_ATIVO[m]?e.isActive(NT_BARRA_ATIVO[m]):false}catch(x){}
+    if(bt.classList.contains('on')!==on)bt.classList.toggle('on',on);
+    if(m!=='atalhos'&&m!=='frase'&&m!=='frases'&&m!=='hist'&&bt.getAttribute('aria-pressed')!==String(on))bt.setAttribute('aria-pressed',String(on));
+  }
+}
+
+// ----- Alça ⋮⋮ (arrastar com mouse; clicar/tocar abre o menu Subir/Descer/Aninhar/Apagar) -----
+function ntAlca(c){
+  const al=document.createElement('div');al.className='nt-alca';al.contentEditable='false';al.draggable=true;al.hidden=true;al.title='Arrastar (clique para o menu)';al.textContent='⋮⋮';
+  const menu=document.createElement('div');menu.className='nt-menu-bloco';menu.hidden=true;
+  menu.innerHTML=[['copiar','⧉ Copiar'],['subir','↑ Subir'],['descer','↓ Descer'],['aninhar','⇥ Entrar no anterior'],['sair','⇤ Sair do nível'],['apagar','🗑 Apagar']].map(([k,t])=>`<button type="button" data-a="${k}">${t}</button>`).join('');
+  c.el.append(al,menu);c.alcaEl=al;c.menuEl=menu;
+  const bloco=()=>c.alvo!=null&&c.ed.state.doc.content.size>c.alvo?ntBlocoPos(c.ed.state.doc,c.alvo):null;
+  const mostra=b=>{
+    if(!b){al.hidden=true;return}
+    c.alvo=b.pos;const dom=c.ed.view.nodeDOM(b.pos);if(!(dom instanceof Element)){al.hidden=true;return}
+    const r=dom.getBoundingClientRect(),rc=c.el.getBoundingClientRect(),lh=parseFloat(getComputedStyle(dom).lineHeight)||24,lista=/^(listItem|taskItem)$/.test(b.node.type.name)&&dom.parentElement?dom.parentElement.getBoundingClientRect().left:r.left;   // item de lista: alça fica à esquerda da bolinha
+    al.hidden=false;al.style.top=(r.top-rc.top+Math.max(0,(lh-24)/2)+1)+'px';al.style.left=(lista-rc.left-24)+'px';
+  };
+  c.alcaMostra=mostra;
+  c.el.addEventListener('mousemove',e=>{
+    if(!c.ed||e.target.closest('.nt-alca,.nt-menu-bloco'))return;
+    // A margem da lista não é um bloco do ProseMirror. Preserve o alvo no
+    // caminho entre o texto e a alça, inclusive nos níveis aninhados.
+    if(!al.hidden){
+      const a=al.getBoundingClientRect(),dom=c.ed.view.nodeDOM(c.alvo);
+      if(dom instanceof Element&&e.clientY>=a.top&&e.clientY<=a.bottom&&e.clientX>=a.left&&e.clientX<=Math.max(a.right,dom.getBoundingClientRect().left+4))return;
+    }
+    const v=c.ed.view,pm=v.dom.getBoundingClientRect(),x=Math.min(Math.max(e.clientX,pm.left+40),pm.right-2);
+    const r=v.posAtCoords({left:x,top:e.clientY});if(!r)return;
+    mostra(r.inside>=0?ntBlocoPos(c.ed.state.doc,r.inside):ntBlocoEm(c.ed.state.doc,r.pos));
+  });
+  al.addEventListener('dragstart',e=>{
+    ntLazySel(c);const b=bloco();if(!b){e.preventDefault();return}
+    if(ntBselArrasta(c,e,b))return;   // bloco do grupo selecionado: arrasta o grupo
+    const S=TT.pm.state,v=c.ed.view,sel=S.NodeSelection.create(v.state.doc,b.pos);
+    v.dispatch(v.state.tr.setSelection(sel));v.dragging={slice:sel.content(),move:true};
+    const dom=v.nodeDOM(b.pos);if(dom instanceof Element)e.dataTransfer.setDragImage(dom,0,0);
+    e.dataTransfer.effectAllowed='copyMove';e.dataTransfer.setData('text/plain','');
+  });
+  al.addEventListener('dragend',()=>{c.ed.view.dragging=null;c.grupoArrasto=null});
+  al.addEventListener('click',()=>{
+    const b=bloco();if(!b)return;
+    if(!ntBselPos(c.ed.state).includes(b.pos))c.ed.commands.setNodeSelection(b.pos);
+    c.ed.view.focus();   // a alça está fora do contenteditable: Delete/Backspace precisam voltar ao editor já neste clique
+    if(!menu.hidden){menu.hidden=true;return}
+    menu.hidden=false;menu.style.top=al.offsetTop+26+'px';menu.style.left=al.offsetLeft+'px';
+  });
+  menu.addEventListener('mousedown',e=>e.preventDefault());
+  menu.addEventListener('click',e=>{
+    const k=e.target.closest('[data-a]')?.dataset.a,b=bloco();menu.hidden=true;if(!k||!b)return;
+    if(k==='copiar'){   // 1.75: copia a linha da alça (imagem como imagem; texto inteiro do bloco); grupo selecionado copia o grupo
+      if(!ntBselPos(c.ed.state).includes(b.pos))c.ed.commands.setNodeSelection(b.pos);
+      if(!ntCopiaRica(c,null,false)){const txt=c.ed.state.doc.textBetween(b.pos,b.pos+b.node.nodeSize,'\n','\n');navigator.clipboard?.writeText(txt).then(()=>toast('Copiado.'),()=>toast('Não consegui copiar.'))}
+      return;
+    }
+    const ed=c.ed;ed.chain().focus().setTextSelection(Math.min(b.pos+1,ed.state.doc.content.size)).run();
+    if(k==='subir')ntSobeDesce(ed,b,-1);else if(k==='descer')ntSobeDesce(ed,b,1);
+    else if(k==='aninhar')ntAninha(ed,b,false);else if(k==='sair')ntAninha(ed,b,true);
+    else if(k==='apagar')ed.view.dispatch(ed.state.tr.delete(b.pos,b.pos+b.node.nodeSize).scrollIntoView());
+    c.alvo=null;al.hidden=true;
+  });
+}
+
+// 1.63: após colar texto (Ctrl+V, simples ou rico, inclusive multi-bloco), garante o cursor no fim do conteúdo colado.
+function ntColaCursorExt(){
+  const {Plugin,PluginKey,Selection}=TT.pm.state;
+  return TT.Extension.create({name:'colaCursorFim',addProseMirrorPlugins(){
+    return [new Plugin({key:new PluginKey('colaCursorFim'),appendTransaction(trs,_,newState){
+      const pi=trs.findIndex(t=>t.getMeta('paste')&&t.docChanged);if(pi<0)return null;
+      const pt=trs[pi];let start=null,end=null;
+      for(let i=pt.steps.length-1;i>=0;i--){
+        let sf=null,st=null;
+        pt.mapping.maps[i].forEach((_f,_t,nf,nt)=>{if(sf==null)sf=nf;st=nt});
+        if(st!=null){start=pt.mapping.slice(i+1).map(sf,-1);end=pt.mapping.slice(i+1).map(st,1);break}
+      }
+      if(end==null)return null;
+      try{
+        const rp=pt.doc.resolve(end);
+        if(rp.parent.isTextblock&&rp.parentOffset===0&&rp.before()>start)end=rp.before();
+        for(let j=pi+1;j<trs.length;j++)end=trs[j].mapping.map(end,-1);
+        const sel=Selection.near(newState.doc.resolve(Math.max(0,Math.min(end,newState.doc.content.size))),-1);
+        if(sel&&!newState.selection.eq(sel))return newState.tr.setSelection(sel).scrollIntoView().setMeta('addToHistory',false);
+      }catch(e){}
+      return null;
+    }})];
+  }});
+}
+
+function ntExtensoes(c){
+  const E=TT.ext;
+  return [E.Document,E.Paragraph,E.Text,E.Heading.configure({levels:[1,2,3]}),E.Bold,E.Italic,E.Underline,E.Strike,
+    E.Link.configure({openOnClick:false,autolink:true}),
+    E.BulletList,E.OrderedList,E.ListItem,E.TaskList,E.TaskItem.configure({nested:true}),
+    E.Blockquote.extend({addInputRules(){return []}}),   // "> " é toggle; citação só pelo menu "/"
+    E.HorizontalRule,E.Table.configure({resizable:true,renderWrapper:true,cellMinWidth:60}),E.TableRow,E.TableHeader,E.TableCell,ntToggle(),E.DetailsSummary,E.DetailsContent,ntDestaque(),ntImagem(),ntPaginaLink(),
+    E.TextStyle.extend({addAttributes(){return {...this.parent?.(),codigo:{default:null,parseHTML:el=>el.hasAttribute('data-codigo')?true:null,renderHTML:a=>a.codigo?{'data-codigo':'true',class:'nt-code'}:{}}}}}),E.Color,E.BackgroundColor,E.UndoRedo,E.Dropcursor.configure({color:'#5687be',width:2}),E.Gapcursor,E.TrailingNode,
+    E.Placeholder.configure({placeholder:({node})=>node.type.name==='detailsSummary'?'Toggle':node.type.name==='heading'?'Título':"Digite '/' para ver os comandos"}),
+    ntIds(),ntRecuoExt(),ntRegraToggle(),ntAtalhos(c),ntSlash(c),ntLembrete(),ntLembretePlugin(c),ntBuscaExt(),ntBselExt(c),ntAlvoExt(c),ntLazyExt(c),
+    TT.Extension.create({name:'envioImagem',addProseMirrorPlugins(){return [ntPluginEnvio()]}}),ntColaCursorExt()];
+}
+// Separa os blocos que o editor aceita dos inválidos (plano corrompido): um bloco ruim não derruba a aba nem apaga as outras notas.
+function ntValidos(blocos){
+  const bons=[],ruins=[];
+  if(!Array.isArray(blocos))return {bons,ruins,corrompido:true};
+  try{
+    let sch=NT.ed?.state?.schema||NT._schema;
+    if(!sch){const t=new TT.Editor({extensions:ntExtensoes(NT)});sch=NT._schema=t.schema;t.destroy()}
+    for(const b of blocos){try{if(!b||typeof b.id!=='string')throw 0;sch.nodeFromJSON(b.conteudo).check();bons.push(b)}catch(e){ruins.push(b)}}
+  }catch(e){return {bons:[],ruins:blocos,corrompido:true}}
+  return {bons,ruins,corrompido:false};
+}
+const NT_PROG_LIM=100,NT_PROG_LOTE=60;
+// Cria o editor do contexto `c` (página principal ou painel) com os `blocos`; `aoMudar` roda ~800 ms após parar de digitar (fora do caminho da tecla).
+function ntEditor(c,blocos,aoMudar){
+  c.el=document.createElement('div');c.el.className='nt-ed';
+  c.ed=new TT.Editor({element:c.el,extensions:ntExtensoes(c),content:ntDocumento(ntLazyBlocos(c,blocos)),
+    editorProps:{attributes:{class:'nt-pm','aria-label':c.pagina&&c.pagina!=='notas'?'Página':'Notas',spellcheck:'true'},
+      transformPastedHTML:h=>h.replace(/<img\b(?![^>]*\b(?:data-nt-)?src="\.\/img\/)[^>]*>/gi,''),
+      // 1.67: quebra de linha/parágrafo vazio no FIM do que foi copiado (PACS, Word, navegador) não vira linha nova: o cursor fica no fim da frase colada.
+      transformPasted:s=>{
+        let c=s.content;const {Slice}=TT.pm.model;
+        while(c.childCount>1&&c.lastChild.type.name==='paragraph'&&!c.lastChild.content.size)c=c.cut(0,c.size-c.lastChild.nodeSize);
+        return c===s.content?s:new Slice(c,s.openStart,c.lastChild.isTextblock?1:0);
+      },
+      handlePaste:(v,e)=>{
+        const cd=e.clipboardData;if(!cd)return false;
+        if(/data-nt-src="\.\/img\//.test(cd.getData('text/html')||''))return false;   // 1.56: cópia das próprias Notas (com imagens): o HTML recria os blocos de imagem
+        const texto=cd.getData('text/plain'),arq=[...(cd.items||[])].find(i=>i.kind==='file'&&/^image\//.test(i.type))?.getAsFile()||[...(cd.files||[])].find(f=>/^image\//.test(f.type));
+        if(arq&&texto&&texto.trim()){e.preventDefault();v.pasteText(texto);return true}   // Excel/Word trazem imagem + texto: cola o texto
+        if(arq){e.preventDefault();ntInsereImagem(arq,undefined,c);return true}
+        return false},
+      handleKeyDown:(v,e)=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='c'&&ntCopiaRica(c,e,false)){e.preventDefault();return true}return false},   // (o evento copy cobre o menu e os teclados sem Ctrl+C)
+      handleDOMEvents:{click:(v,e)=>{const a=e.target.closest?.('a[href]'),b=a&&ntBlocoHref(a.getAttribute('href'));if(!b||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return false;e.preventDefault();if(b.b)ntIrBloco(b.p,b.b);else{if(NP)ntPeekDesmonta(true);ntPainelAbre(b.p)}return true},   // 1.79.1: link para página abre como página normal (com Voltar/Avançar); Ctrl/Shift/meio = nova aba
+        copy:(v,e)=>{ntLazySel(c);return ntCopiaRica(c,e,false)||ntCopiaSemMarcador(c,v,e,false)},cut:(v,e)=>{ntLazySel(c);return ntCopiaRica(c,e,true)||ntCopiaSemMarcador(c,v,e,true)},dragstart:()=>{ntLazySel(c);return false},
+        dblclick:(v,e)=>{   // 1.80: duplo clique na imagem abre o visualizador com todas as imagens da página e legenda do toggle
+          const img=e.target.closest?.('img.nt-img');if(!img||typeof zoom!=='function')return false;
+          e.preventDefault();
+          const u=img.currentSrc||img.src;
+          let lista=[];let idx=0;
+          try{
+            lista=ntImgsPagina(c);const nome=img.closest('.nt-img-wrap')?.dataset?.img||'';
+            idx=lista.findIndex(x=>(nome&&x.nome===nome)||x.src===u);
+          }catch(x){lista=[]}
+          zoom(u,lista.length?lista:null,idx>=0?idx:0);return true}},
+      handleDrop:(v,e,slice,moved)=>{
+        const arq=!moved&&[...(e.dataTransfer?.files||[])].find(f=>/^image\//.test(f.type));if(!arq)return false;
+        e.preventDefault();ntInsereImagem(arq,v.posAtCoords({left:e.clientX,top:e.clientY})?.pos,c);return true},
+      handleClick:(v,pos,e)=>{const lb=e.target.closest?.('.nt-lemb');if(lb){ntLembreteEdita(c,lb,v.posAtDOM(lb,0));return true}if((e.ctrlKey||e.metaKey)&&e.target.closest?.('a[href]')){window.open(e.target.closest('a').href,'_blank','noopener');return true}return false}}});
+  const agenda=()=>{
+    clearTimeout(c.timer);
+    if(c.idleId&&typeof cancelIdleCallback==='function')cancelIdleCallback(c.idleId);
+    c.idleId=0;
+    c.timer=setTimeout(()=>{
+      c.timer=0;
+      const roda=()=>{c.idleId=0;if(c.ed&&c.sujo)aoMudar()};
+      if(typeof requestIdleCallback==='function')c.idleId=requestIdleCallback(roda,{timeout:500});
+      else roda();
+    },800);
+  };
+  c.ed.on('update',({transaction:t})=>{if(t.getMeta('ntRemoto'))return;ntSoltaAltura(c);c.sujo=true;agenda()});
+  c.ed.on('transaction',({transaction:t})=>{if(c.posImg!=null)c.posImg=t.mapping.map(c.posImg);if(c.buscaEl)ntBuscaPinta(c)});
+  for(const ev of ['selectionUpdate','update','focus','blur'])c.ed.on(ev,()=>{
+    clearTimeout(c._barraT);
+    c._barraT=setTimeout(()=>{if(!c.ed)return;ntBarraPinta(c);if(ev==='selectionUpdate'&&matchMedia('(pointer:coarse)').matches)c.alcaMostra?.(ntBlocoEm(c.ed.state.doc,c.ed.state.selection.from))},ev==='blur'?150:0);
+  });
+  c.el.addEventListener('keydown',e=>{if(e.key==='Tab')e.stopPropagation()});   // depois do ProseMirror: Tab não troca de aba
+  ntAlca(c);ntTabelaBarra(c);
+}
+function ntProgramaResto(c,resto,ultIniId){
+  const pid=(c._progId=(c._progId||0)+1);
+  c._progResto=resto.slice();
+  let primeiro=true;
+  const insere=lote=>{
+    if(!c.ed||!lote.length)return;
+    const sch=c.ed.state.schema,nos=ntLazyBlocos(c,lote).map(b=>sch.nodeFromJSON(b.conteudo));
+    const tr=c.ed.state.tr,doc=tr.doc,fim=doc.content.size,ult=doc.lastChild;
+    if(primeiro&&ult&&ult.type.name==='paragraph'&&!ult.content.size&&ult.attrs?.id!==ultIniId)tr.replaceWith(fim-ult.nodeSize,fim,nos);
+    else tr.insert(fim,nos);
+    primeiro=false;
+    tr.setMeta('addToHistory',false).setMeta('ntRemoto',true);
+    c.ed.view.dispatch(tr);
+    c.shown=(c.shown||[]).concat(lote);
+  };
+  c._progFlush=()=>{
+    c._progId++;
+    if(c._progResto?.length)insere(c._progResto.splice(0));
+    c._progFlush=null;
+  };
+  const step=()=>{
+    if(!c.ed||c._progId!==pid||!c._progResto?.length){c._progFlush=null;return}
+    insere(c._progResto.splice(0,NT_PROG_LOTE));
+    if(c._progResto.length)(typeof requestAnimationFrame==='function'?requestAnimationFrame:setTimeout)(step,0);
+    else c._progFlush=null;
+  };
+  (typeof requestAnimationFrame==='function'?requestAnimationFrame:setTimeout)(step,0);
+}
+function ntCria(){
+  const lista=NT.paginaDados?.doc?.blocos,v=ntValidos(lista);
+  if(v.corrompido||v.ruins.length){ntFalha();return false}
+  const prog=v.bons.length>NT_PROG_LIM,ini=prog?v.bons.slice(0,NT_PROG_LOTE):v.bons;
+  ntLazyDecide(NT,v.bons);NT.shown=ini.slice();ntEditor(NT,ini,ntSalvaDoc);ntBarra(NT);ntBarraPinta(NT);
+  if(prog)ntProgramaResto(NT,v.bons.slice(NT_PROG_LOTE),ini.at(-1)?.id);
+  return true;
+}
+function ntFalha(){
+  const raiz=document.getElementById('nt_raiz');if(raiz)raiz.innerHTML='<p>Não foi possível abrir este documento. A versão salva foi preservada. Use Versões no menu da página para recuperar.</p>';
+}
+// Aplica no editor do contexto `c` SÓ os blocos de topo que mudaram (transação do ProseMirror, fora do histórico do Ctrl+Z): cursor, seleção e o
+// que está sendo digitado nos outros blocos não são tocados. Nunca setContent no documento inteiro.
+function ntAplicaNoEditor(c,alvo,local=false){   // local: restauração do histórico = edição nova (entra no Ctrl+Z e é salva pela fila normal)
+  ntLazyTudo(c);const ed=c.ed,nos=new Map();
+  for(const b of alvo)try{const n=ed.state.schema.nodeFromJSON(b.conteudo);n.check();nos.set(b.id,n)}catch(e){}   // documento validado antes de abrir
+  if(nos.size!==alvo.length)throw Error('Documento inválido');if(!alvo.length){ed.view.dispatch(ed.state.tr.replaceWith(0,ed.state.doc.content.size,ed.state.schema.nodes.paragraph.create()).setMeta('ntRemoto',!local).setMeta('addToHistory',local));return;}
+  const ids=new Set(alvo.map(b=>b.id)),tr=ed.state.tr,topo=()=>{const a=[];tr.doc.forEach((n,pos)=>a.push({id:n.attrs.id,n,pos}));return a};
+  let p=0;
+  for(const b of alvo){
+    const cur=topo(),no=nos.get(b.id);
+    while(cur[p]&&!ids.has(cur[p].id))p++;   // os que sumiram são apagados no fim
+    const at=cur[p];
+    if(at&&at.id===b.id){if(!at.n.eq(no))tr.replaceWith(at.pos,at.pos+at.n.nodeSize,no);p++;continue}
+    const j=cur.findIndex((x,i)=>i>p&&x.id===b.id);
+    if(j>=0)tr.delete(cur[j].pos,cur[j].pos+cur[j].n.nodeSize);   // o bloco veio de mais adiante (mudou de lugar)
+    tr.insert(at?at.pos:tr.doc.content.size,no);p++;
+  }
+  for(const x of topo().reverse())if(!ids.has(x.id))tr.delete(x.pos,x.pos+x.n.nodeSize);
+  if(tr.docChanged)ed.view.dispatch(local?tr:tr.setMeta('addToHistory',false).setMeta('ntRemoto',true));
+}
+async function ntSincroniza(){
+  ntLateralPinta();ntPeekSincroniza();if(!NT.pagina||NT.carregando)return;
+  const id=NT.pagina;
+  try{const p=await SyncNotas.abrirPagina(id);if(NT.pagina!==id||NT.sujo)return;
+    NT.paginaDados=p;ntAplicaLargura();
+    if(NT._progFlush)NT._progFlush();
+    if(NT.ed&&!ntIgual(p.doc.blocos,NT.shown)){const v=ntValidos(p.doc.blocos);if(v.ruins.length||v.corrompido)return;ntAplicaNoEditor(NT,p.doc.blocos);NT.shown=p.doc.blocos}
+    const titulo=document.getElementById('nt_titulo');if(titulo&&document.activeElement!==titulo){titulo.value=p.titulo||'';ntTituloAuto(titulo)}
+  }catch(e){NT.erro=e.message}
+}
+async function ntMonta(){
+  const raiz=document.getElementById('nt_raiz');if(!raiz||!SM.d)return;
+  ntTituloAuto(document.getElementById('nt_titulo'));
+  const h=document.querySelector('header');if(h)raiz.closest('.nt')?.style.setProperty('--nt-top',Math.round(h.getBoundingClientRect().height)+'px');
+  if(NT.prel)return;
+  if(NT.laudos){ntLaudosMonta();return}
+  if(!window.TT)return;
+  if(!NT.pagina){let id=NTA;try{id||=localStorage.getItem('pato_ultima_pagina')}catch(e){}await ntPainelAbre(id||'notas',id===NTA?NTB:'');return}
+  if(NT.carregando){raiz.textContent='Carregando página…';return}
+  if(NT.erro){raiz.textContent=NT.erro;return}
+  if(!NT.ed&&!ntCria())return;
+  if(NT.el.parentNode!==raiz){raiz.replaceChildren();raiz.appendChild(NT.el)}
+  const slot=document.getElementById('nt_barra');if(slot&&NT.barra)slot.replaceChildren(NT.barra);
+  if(NT.focoTitulo){NT.focoTitulo=false;document.getElementById('nt_titulo')?.focus()}
+  else if(NT.eraFoco){NT.eraFoco=false;NT.ed.commands.focus(null,{scrollIntoView:false})}
+  ntDrenaImgsPendentes();
+}
+// Botão + e Alt+A: novo toggle no topo da página (ou da página aberta no painel), já com o cursor no título.
+function ntAbre(){
+  const c=NP?.ed?NP:NT;if(!c.ed)return;
+  c.ed.chain().insertContentAt(0,{type:'details',content:[{type:'detailsSummary'},{type:'detailsContent',content:[{type:'paragraph'}]}]}).setTextSelection(2).focus().run();
+  window.scrollTo({top:0});
+}
+// 1.52.0: botão no FIM da página de um resumo ligado (resumos/indice.json), fora do editor Tiptap (não entra no conteúdo nem é salvo na página).
+function ntResumoBtn(){
+  const r=NT.pagina&&(window.RESUMOS_IDX||[]).find(x=>x.pagina===NT.pagina);if(!r)return '';
+  const tag=norm('Resumo: '+r.titulo),A=fcAtivos().filter(c=>cTags(c).some(t=>norm(t)===tag));if(!A.length)return '';
+  const now=Date.now(),hj=A.filter(c=>{const s=fcs[c.id];return !s||s[2]===0||s[3]<=now}).length;
+  const b=(cfg.fcBlocos||[]).find(x=>x.rs===r.pagina&&!x.fim);
+  const feitas=b?b.ids.filter(id=>b.resp?.[id]).length:0;
+  return `<div class="nt-rs"><button type="button" class="b s" onclick="ntResumoFc('${esc(r.pagina)}')">🃏 Flashcards deste resumo (${A.length})${hj?` · ${hj} para hoje`:''}${b?` · ${feitas}/${b.ids.length} no bloco`:''}</button></div>`;
+}
+// Retoma o bloco salvo deste resumo (ou abre resumo se terminado) ou inicia com pendentes de hoje; nada pendente → aba Flashcards com a tag marcada.
+function ntResumoFc(id){if(typeof fcAbreResumo==='function'&&fcAbreResumo(id))return}
+function ntTrilhaAncestrais(){
+  if(!NT.pagina||NT.prel||NT.laudos)return [];
+  const atual=NT.paginaDados||pgAcharMeta(NT.pagina);
+  if(!atual?.oculta)return [];
+  const res=[],vistos=new Set([atual.id]);
+  let cur=atual;
+  while(cur){
+    const maeId=cur?.origem?.mae||ntMemPega(cur?.id)?.origem?.mae;
+    if(!maeId||vistos.has(maeId))break;vistos.add(maeId);
+    const m=pgAcharMeta(maeId)||ntMemPega(maeId);if(!m)break;
+    res.unshift(m);
+    if(!m.oculta)break;
+    cur=m;
+  }
+  if(!res.length){
+    const pasta=atual.pasta||'';
+    for(let i=NTN.pilha.length-1;i>=0;i--){
+      const pid=NTN.pilha[i].pagina;if(vistos.has(pid))continue;vistos.add(pid);
+      const m=pgAcharMeta(pid);if(!m||(m.pasta||'')!==pasta)break;
+      res.unshift(m);
+      if(!m.oculta)break;
+    }
+  }
+  return res.slice(-5);
+}
+function ntTrilhaHtml(){
+  const ancs=ntTrilhaAncestrais();
+  if(!ancs.length)return '';
+  const linhas=ancs.map((m,i)=>{
+    const t=m.titulo||'Sem título';
+    let idx=-1;for(let j=NTN.pilha.length-1;j>=0;j--)if(NTN.pilha[j].pagina===m.id){idx=j;break}
+    const acao=idx>=0?`ntVoltarPara(${idx})`:`ntPainelAbre('${esc(m.id)}')`;
+    const bt=`<button type="button" class="nt-trilha-bt" data-pg="${esc(m.id)}" onclick="${acao}" title="Ir para ${esc(t)}">${i>0?'<span class="nt-trilha-sep" aria-hidden="true">↳</span>':''}<span>${esc(t)}</span></button>`;
+    return `<div class="nt-trilha-lin" data-lv="${i}" style="--lv:${i}">${bt}</div>`;
+  });
+  return `<nav class="nt-trilha" aria-label="Caminho de páginas">${linhas.join('')}</nav>`;
+}
+function ntNavLatHtml(){
+  if(NT.prel||NT.laudos||(!NTN.pilha.length&&!NTN.fut.length))return '';
+  const volta=NTN.pilha.length?`<button type="button" class="nt-volta-ic" id="nt_volta" onclick="ntVoltarClique()" title="Voltar para ${esc(pgAcharMeta(NTN.pilha.at(-1).pagina)?.titulo||'a página anterior')} (Alt+←)" aria-label="Voltar para a página anterior">←</button>`:'<span class="nt-volta-sp" aria-hidden="true"></span>';
+  const avanca=NTN.fut.length?'<button type="button" class="nt-volta-ic" id="nt_avanca" onclick="ntAvancarClique()" title="Avançar (Alt+→)" aria-label="Avançar">→</button>':'<span class="nt-volta-sp" aria-hidden="true"></span>';
+  return `<div class="nt-nav-lat">${volta}${avanca}</div>`;
+}
+const ntTextoNo=n=>!n?'':(n.text||'')+(n.content||[]).map(ntTextoNo).join('');
+const ntEhApareceEm=n=>n?.type==='details'&&ntTextoNo((n.content||[]).find(c=>c.type==='detailsSummary')).trim().toLowerCase()==='aparece em';
+const ntApareceBloco=()=>((NT.paginaDados?.doc?.blocos||[]).find(b=>ntEhApareceEm(b?.conteudo))?.conteudo)||null;
+let ntApareceFecha=null;
+function ntApareceRender(no){
+  if(!no)return '';
+  if(no.type==='text'){const lk=(no.marks||[]).find(m=>m.type==='link'&&m.attrs?.href);const t=esc(no.text||'');return lk?`<a href="${esc(lk.attrs.href)}">${t}</a>`:t}
+  const inner=(no.content||[]).map(ntApareceRender).join('');
+  if(no.type==='bulletList')return `<ul>${inner}</ul>`;
+  if(no.type==='listItem')return `<li>${inner}</li>`;
+  if(no.type==='paragraph')return `<span>${inner}</span>`;
+  return inner;
+}
+function ntApareceToggle(ev){
+  ev?.stopPropagation?.();
+  if(ntApareceFecha){ntApareceFecha();return}
+  const bt=document.getElementById('nt_aparece_bt'),blk=ntApareceBloco();if(!bt||!blk)return;
+  const cont=(blk.content||[]).find(c=>c.type==='detailsContent');if(!cont)return;
+  const pop=document.createElement('div');pop.className='nt-aparece-pop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label','Aparece em');
+  pop.innerHTML='<div class="nt-aparece-pop-t">Aparece em</div>'+ntApareceRender(cont);
+  document.body.appendChild(pop);bt.setAttribute('aria-expanded','true');
+  const r=bt.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px';
+  pop.style.top=Math.max(8,Math.min(r.bottom+6,innerHeight-pop.offsetHeight-8))+'px';
+  const fecha=()=>{pop.remove();bt.setAttribute('aria-expanded','false');document.removeEventListener('pointerdown',fora,true);document.removeEventListener('keydown',tecla,true);ntApareceFecha=null};ntApareceFecha=fecha;
+  const fora=e=>{if(!pop.contains(e.target)&&!bt.contains(e.target))fecha()},tecla=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fecha()}};
+  document.addEventListener('pointerdown',fora,true);document.addEventListener('keydown',tecla,true);
+  pop.onclick=e=>{const a=e.target.closest?.('a[href]');if(!a)return;const b=ntBlocoHref(a.getAttribute('href'));if(!b)return;e.preventDefault();fecha();if(b.b)ntIrBloco(b.p,b.b);else ntPainelAbre(b.p)};
+}
+function ntApareceBtnHtml(){
+  if(NT.prel||NT.laudos||!ntApareceBloco())return '';
+  return '<div class="nt-aparece-wrap"><button type="button" class="nt-aparece-bt" id="nt_aparece_bt" onclick="ntApareceToggle(event)" aria-expanded="false" aria-haspopup="true" title="Ver onde esta doença aparece no Atlas"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4h4M3 8h3m1 0h6M3 12h3m1 0h6M5 4v8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg><span>Aparece em</span></button></div>';
+}
+function ntAtualizaCabecalho(){
+  ntApareceFecha?.();
+  const wrap=document.querySelector('.nt-titulo-wrap'),tit=document.getElementById('nt_titulo'),conteudo=document.querySelector('.nt-conteudo');
+  if(!wrap||!tit||!conteudo)return false;
+  const trilha=ntTrilhaHtml(),nav=ntNavLatHtml();
+  let lat=wrap.querySelector('.nt-lat-trilha');
+  if(trilha||nav){
+    if(!lat){lat=document.createElement('div');lat.className='nt-lat-trilha';wrap.prepend(lat)}
+    lat.innerHTML=trilha+nav;
+  }else lat?.remove();
+  wrap.querySelector('.nt-aparece-wrap')?.remove();
+  const ap=ntApareceBtnHtml();if(ap)wrap.insertAdjacentHTML('beforeend',ap);
+  tit.value=NT.paginaDados?.titulo||'';ntTituloAuto(tit);
+  conteudo.querySelector('.nt-rs')?.remove();
+  const rs=ntResumoBtn();if(rs)conteudo.insertAdjacentHTML('beforeend',rs);
+  ntAplicaLargura();
+  document.getElementById('nt_inicio')?.classList.toggle('on',NT.pagina==='notas');
+  document.getElementById('nt_inicio')?.setAttribute('aria-pressed',String(NT.pagina==='notas'));
+  document.querySelectorAll('#nt_lat .nt-pg-it').forEach(el=>el.classList.toggle('on',el.dataset.pg===NT.pagina));
+  conteudo.classList.remove('nt-troca');void conteudo.offsetWidth;conteudo.classList.add('nt-troca');
+  return true;
+}
+function vNotas(){
+  if(!SM.d)return '<div class="card"><p class="mut">As notas ainda não estão disponíveis neste aparelho. Tente novamente com conexão.</p></div>';
+  NT.eraFoco=!!NT.ed&&!!NT.el&&NT.el.contains(document.activeElement);   // a aba é redesenhada: devolve o foco ao editor
+  setTimeout(ntMonta,0);
+  const lat=ntLateralAberta(),trilha=ntTrilhaHtml(),navHtml=ntNavLatHtml(),latTrilha=(trilha||navHtml)?`<div class="nt-lat-trilha">${trilha}${navHtml}</div>`:'';
+  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">↗</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.prel?`<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-titulo-wrap">${latTrilha}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(NT.paginaDados?.titulo||'')}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}`}</div></div></div>`;
+}
+
+// ===== Páginas (1.41): bloco-link, dados, painel flutuante, barra lateral =====
+// Bloco-link para uma página (comando "/Página"): clicar abre o painel. Apagar o bloco NÃO apaga a página.
+function ntPlinkTexto(el){const p=pgAchar(el.dataset.pagina);el.classList.toggle('sem',!p);el.textContent=(p?(p.titulo||'Sem título'):'Página excluída')}
+const ntPaginaLinks=()=>{for(const c of [NT,NP])c?.el?.querySelectorAll('.nt-plink').forEach(ntPlinkTexto)};   // (pelo editor, não pelo document: a aba é redesenhada e o editor fica solto por instantes)
+function ntPaginaLink(){
+  return TT.Node.create({name:'paginaLink',group:'block',atom:true,selectable:true,
+    addAttributes(){return {pagina:{default:null,parseHTML:el=>el.getAttribute('data-pagina'),renderHTML:a=>({'data-pagina':a.pagina})}}},
+    parseHTML(){return [{tag:'div[data-type="pagina-link"]'}]},
+    renderHTML({HTMLAttributes}){return ['div',TT.mergeAttributes(HTMLAttributes,{'data-type':'pagina-link'})]},
+    addNodeView(){return ({node})=>{
+      const dom=document.createElement('div');dom.className='nt-plink';dom.contentEditable='false';dom.setAttribute('role','button');dom.title='Abrir a página';
+      let atual=node;const pinta=()=>{dom.dataset.pagina=atual.attrs.pagina||'';ntPlinkTexto(dom)};pinta();
+      const abre=(e,aba)=>{e.preventDefault();const p=pgAchar(atual.attrs.pagina);if(!p){toast('Esta página foi excluída.');return}if(aba)ntAbaAbre(p.id);else{if(NP)ntPeekDesmonta(true);ntPainelAbre(p.id)}};   // 1.79.1: clique abre como página normal (com Voltar/Avançar); Ctrl/Cmd/Shift/meio abrem em aba
+      dom.addEventListener('click',e=>abre(e,e.ctrlKey||e.metaKey||e.shiftKey));
+      dom.addEventListener('auxclick',e=>{if(e.button===1)abre(e,true)});
+      return {dom,ignoreMutation:()=>true,update(n){if(n.type!==atual.type)return false;atual=n;pinta();return true}};
+    }},
+  });
+}
+// A interface só envia páginas alteradas ou patches de metadados. O módulo hidrata quando necessário.
+function pgGrava(l,pastas){
+  const antes=ntPaginas(),ids=new Set(l.map(p=>p.id));
+  for(const p of l){const a=antes.find(x=>x.id===p.id);if(!ntIgual(p,a)){
+    if(a&&'origem' in a&&!('origem' in p))p.origem=null;
+    SyncNotas.salvarPagina(p);if(NT.pagina===p.id){NT.paginaDados={...NT.paginaDados,...p};if(p.origem===null)delete NT.paginaDados.origem}
+    if(NP?.pagina===p.id&&NP.paginaDados){NP.paginaDados={...NP.paginaDados,...p};if(p.origem===null)delete NP.paginaDados.origem}
+  }}
+  for(const p of antes)if(!ids.has(p.id))SyncNotas.salvarPagina({id:p.id,excluida:true,atualizado:ntAgora()});
+  if(pastas)ntPastasMuda(a=>a.splice(0,a.length,...pastas));
+  ntLateralPinta();ntPaginaLinks();ntAplicaLargura();return true;
+}
+function pgMuda(fn){const l=JSON.parse(JSON.stringify(ntPaginas()));fn(l);return pgGrava(l)}
+function ntPastasMuda(fn){
+  if(!SM.d)return false;const l=JSON.parse(JSON.stringify(ntPastas()));fn(l);
+  smMudar(d=>{d.notasPaginas={...d.notasPaginas,v:2,pastas:l}},'pastas');ntLateralPinta();return true;
+}
+function ntPastaForm(id,a){NT.pastaForm={id,a};ntLateralPinta();const i=document.querySelector('#nt_lat .nt-pt-titulo');i?.focus();i?.select()}
+function ntPastaSalva(){
+  const f=NT.pastaForm,titulo=document.querySelector('#nt_lat .nt-pt-titulo')?.value.trim();if(!f||!titulo)return;
+  const agora=ntAgora();
+  if(ntPastasMuda(l=>{if(f.id){const p=l.find(p=>p.id===f.id);if(p){p.titulo=titulo;p.atualizado=agora}}else l.push({id:ntNovoId().replace(/^b/,'f'),titulo,ordem:Math.max(0,...l.map(p=>+p.ordem||0))+10,criado:agora,atualizado:agora})}))NT.pastaForm=null;
+  ntLateralPinta();
+}
+function ntPastaExclui(id){if(ntPastasMuda(l=>{const i=l.findIndex(p=>p.id===id);if(i>=0)l.splice(i,1)}))NT.pastaForm=null;ntLateralPinta()}
+function ntPastaAlterna(id){const l=ntLsLista(NT_PT_FECHADAS)||[],i=l.indexOf(id);if(i<0)l.push(id);else l.splice(i,1);try{localStorage.setItem(NT_PT_FECHADAS,JSON.stringify(l))}catch(e){}ntLateralPinta()}
+function ntPastaMove(id,ref,depois){ntPastasMuda(l=>{const a=l.find(p=>p.id===id);if(!a)return;const sec=l.filter(p=>p.id!==id).sort(ntPgOrdem);let i=sec.findIndex(p=>p.id===ref);if(i<0)i=sec.length;else if(depois)i++;sec.splice(i,0,a);sec.forEach((p,n)=>{if(p.ordem!==(n+1)*10){p.ordem=(n+1)*10;p.atualizado=ntAgora()}})})}
+function ntPaginaPasta(id,pasta){
+  if(pasta&&!ntPastas().some(p=>p.id===pasta))return false;
+  return pgMuda(l=>{const p=l.find(p=>p.id===id);if(p){p.pasta=pasta;p.ordem=Math.max(0,...l.filter(x=>x.id!==id&&ntPastaDa(x)===pasta).map(x=>+x.ordem||0))+10;p.atualizado=ntAgora()}});
+}
+function ntPaginaMoverMenu(id){
+  const p=pgAchar(id);if(!p)return;
+  const ov=ntModal('nt-mover','<h3>Mover para…</h3><select aria-label="Pasta de destino"><option value="">Fora de pasta</option></select><button type="button" class="b">Mover</button>');
+  const sel=ov.querySelector('select');for(const f of [...ntPastas()].sort(ntPgOrdem)){const o=document.createElement('option');o.value=f.id;o.textContent=f.titulo;sel.appendChild(o)}sel.value=ntPastaDa(p);
+  ov.querySelector('button').onclick=()=>{if(ntPaginaPasta(id,sel.value))ntModalFecha(ov)};sel.focus();
+}
+const ntAgora=()=>new Date().toISOString();
+function ntPaginaCria(){
+  const agora=ntAgora(),id=ntNovoId().replace(/^b/,'p'),bid=ntNovoId(),ordem=Math.max(0,...ntPaginas().map(p=>Number(p.ordem)||0))+10;
+  if(!pgMuda(l=>l.push({id,titulo:'',fixada:false,pasta:'',ordem,criado:agora,atualizado:agora,doc:{v:1,blocos:[{id:bid,atualizado:agora,conteudo:{type:'paragraph',attrs:{id:bid}}}]}})))return null;
+  return id;
+}
+function ntPaginaNova(){const id=ntPaginaCria();if(id){NT.focoTitulo=true;ntPainelAbre(id)}return id}   // botão "+ Nova página"
+function ntPaginaDoSlash(c){const id=ntPaginaCria();c.ed.chain().focus().insertContent({type:'paginaLink',attrs:{pagina:id}}).run();NT.focoTitulo=true;if(c===NP)ntPeekAbre(id,[...NP.pilha,NP.pagina]);else ntPainelAbre(id)}   // "/Página"
+function ntPaginaFixa(id){
+  const p=pgAchar(id);if(!p)return;
+  pgMuda(l=>{const x=l.find(y=>y.id===id),fixa=!x.fixada;x.fixada=fixa;x.atualizado=ntAgora();   // vai para o fim da seção de destino
+    x.ordem=Math.max(0,...l.filter(y=>y.id!==id&&!!y.fixada===fixa).map(y=>Number(y.ordem)||0))+10});
+  ntLateralPinta();
+}
+function ntPaginaExclui(id){
+  if(NP?.pagina===id)ntPeekFecha();
+  if(NT.pagina===id){ntAntes();NT.ed?.destroy();NT.ed=null;NT.pagina=null;NT.paginaDados=null}
+  pgMuda(l=>{const i=l.findIndex(y=>y.id===id);if(i>=0)l.splice(i,1)});if(!NT.pagina){const p=ntPaginas()[0];if(p)ntPainelAbre(p.id);else render()}toast('Página excluída.');
+}
+// Reordena dentro da seção (fixadas / páginas): `id` passa para antes (ou depois) de `ref`; só quem mudou de ordem é regravado.
+function ntPaginaMove(id,ref,depois,pasta){
+  pgMuda(l=>{
+    const a=l.find(p=>p.id===id);if(!a)return;
+    const alvo=ref&&l.find(p=>p.id===ref);
+    if(pasta!==undefined||alvo&&!a.fixada){const dest=pasta??ntPastaDa(alvo);if(a.pasta!==dest){a.pasta=dest;a.atualizado=ntAgora()}}
+    const sec=l.filter(p=>!!p.fixada===!!a.fixada&&(a.fixada||ntPastaDa(p)===ntPastaDa(a))&&p.id!==id).sort(ntPgOrdem);
+    let i=ref?sec.findIndex(p=>p.id===ref):sec.length;if(i<0)i=sec.length;else if(depois)i++;
+    sec.splice(i,0,a);const agora=ntAgora();
+    sec.forEach((p,n)=>{const o=(n+1)*10;if(p.ordem!==o){p.ordem=o;p.atualizado=agora}});
+  });
+}
+// 1.50.4: "Preliminares" é uma página ESPECIAL da barra lateral (pasta Laudos, abaixo de Notas USG): só leitura, dados do repo privado
+// laudos-tutu-dados em tempo de execução (build/preliminares.js). Não existe em SyncNotas: sem editor, sem menu, sem exclusão, sem sincronização.
+const NT_PREL='preliminares';
+const NT_LAUDOS='banco-laudos';
+function ntLaudosDesmonta(){NT._laudosRaiz=null;try{NT._laudosMod?.desmontarBancoLaudos?.()}catch(e){}}
+async function ntLaudosMonta(){
+  const raiz=document.getElementById('nt_raiz');if(!raiz||!NT.laudos||NT._laudosRaiz===raiz)return;
+  NT._laudosRaiz=raiz;
+  try{
+    const mod=NT._laudosMod||(NT._laudosMod=await import('./laudos/laudos-app.js?v='+encodeURIComponent(window.BCBR_VERSAO||'1')));
+    if(!NT.laudos||!raiz.isConnected)return;
+    await mod.montarBancoLaudos(raiz,{
+      listarPaginasNotas:()=>ntPaginasMeta().map(p=>({id:p.id,titulo:p.titulo||'Sem título'})),
+      criarFlashcard:({f,v,tg})=>{
+        const c={id:'c'+Date.now().toString(36),f,v,tg:tg||'Banco de Laudos',u:Date.now()};
+        cards.push(c);persist('c:'+hk(c.id,32));
+        if(typeof toast==='function')toast('Flashcard criado!');
+      },
+      enviarParaNota:async(paginaId,{tituloToggle,linhas})=>{
+        const p=await SyncNotas.abrirPagina(paginaId);
+        if(!p)throw new Error('Página não encontrada');
+        const agora=ntAgora(),id=ntNovoId();
+        const cont=ntParse(Array.isArray(linhas)?linhas:String(linhas||'').split(/\r?\n/));
+        const bloco={id,atualizado:agora,conteudo:{type:'details',attrs:{id},content:[
+          {type:'detailsSummary',...(String(tituloToggle||'').trim()?{content:ntTxt(String(tituloToggle).trim())}:{})},
+          {type:'detailsContent',content:cont.length?cont:[ntPar('')]}]}};
+        const blocos=[...(p.doc?.blocos||[]),bloco];
+        await SyncNotas.salvarPagina({...p,doc:{v:1,blocos},atualizado:agora});
+        if(typeof toast==='function')toast('Laudo enviado para a nota!');
+      },
+      toast:t=>{if(typeof toast==='function')toast(t)},
+    });
+  }catch(e){
+    if(raiz.isConnected)raiz.innerHTML=`<div class="card"><p class="mut">Erro ao carregar Banco de Laudos: ${esc(e.message)}</p></div>`;
+  }
+}
+function ntLaudosAbre(){
+  if(!SM.d)return;ntAntes();NT.visita=(NT.visita||0)+1;
+  NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
+  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.prel=false;NT.laudos=true;
+  document.title='Banco de Laudos';
+  try{localStorage.setItem('pato_ultima_pagina',NT_LAUDOS)}catch(e){}
+  if(typeof history!=='undefined')history.replaceState(null,'',ntAbaUrl(NT_LAUDOS));
+  if(typeof go==='function'&&tela!=='notas')go('notas');else if(typeof render==='function')render();
+}
+function ntLaudosClique(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button){ntAntes();return true}ntLaudosAbre();return false}
+function ntPrelAbre(){
+  if(!SM.d)return;ntAntes();ntLaudosDesmonta();NT.visita=(NT.visita||0)+1;
+  NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
+  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.laudos=false;NT.prel=true;
+  document.title='Preliminares';
+  try{localStorage.setItem('pato_ultima_pagina',NT_PREL)}catch(e){}
+  if(typeof history!=='undefined')history.replaceState(null,'',ntAbaUrl(NT_PREL));
+  if(typeof go==='function'&&tela!=='notas')go('notas');else if(typeof render==='function')render();
+}
+function ntPrelClique(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button){ntAntes();return true}ntPrelAbre();return false}
+// ===== 1.77: painel flutuante (peek) — a página do link abre sobre a atual, que não é tocada (rolagem, toggles, editor) =====
+let ntPeekVoltou=false;
+function ntPeekMsg(c,t){if(c.msgEl)c.msgEl.textContent=t}
+async function ntPeekAbre(id,pilha=[]){
+  if(!SM.d||!id)return;
+  if(id===NT_PREL||id===NT_LAUDOS){ntPeekFecha();ntPainelAbre(id);return}
+  if(id===NT.pagina){toast('Esta página já está aberta atrás do painel.');return}
+  if(!window.TT)return;
+  const tinha=!!NP,hist=tinha?NP.hist:false;ntPeekDesmonta(true);
+  const c=Object.assign(ntCtx(),{pagina:id,paginaDados:null,pilha,carregando:true,erro:'',hist});NP=c;
+  if(!tinha&&typeof history!=='undefined'){try{history.pushState({ntPeek:true},'',location.href);c.hist=true}catch(e){}}
+  const ov=document.createElement('div');ov.className='nt-pan';ov.id='nt_pan';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Página');
+  ov.innerHTML='<div class="nt-pan-c"><div class="nt-pan-topo"><button type="button" class="nt-pan-b" data-a="volta" title="Voltar à página anterior do painel" aria-label="Voltar"'+(pilha.length?'':' hidden')+'>←</button><div class="nt-pan-barra"></div><button type="button" class="nt-pan-b" data-a="aba" title="Abrir em página inteira" aria-label="Abrir em página inteira">↗</button><button type="button" class="nt-pan-b" data-a="x" title="Fechar (Esc)" aria-label="Fechar">✕</button></div><div class="nt-pan-corpo"><input class="nt-pan-titulo" aria-label="Título da página" placeholder="Sem título" maxlength="200"><p class="mut nt-pan-msg"></p><div class="nt-pan-ed"></div></div></div>';
+  c.ov=ov;c.corpo=ov.querySelector('.nt-pan-corpo');c.tituloEl=ov.querySelector('.nt-pan-titulo');c.edEl=ov.querySelector('.nt-pan-ed');c.msgEl=ov.querySelector('.nt-pan-msg');c.slot=ov.querySelector('.nt-pan-barra');
+  c.tituloEl.addEventListener('input',()=>{clearTimeout(c.tTimer);c.tTimer=setTimeout(()=>ntPeekTitulo(c),600)});
+  c.tituloEl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();c.ed?.commands.focus()}});
+  ov.addEventListener('pointerdown',e=>{c.fora=e.target===ov});
+  ov.addEventListener('click',e=>{const b=e.target.closest('[data-a]');
+    if(b){const a=b.dataset.a;if(a==='x')ntPeekFecha();else if(a==='aba'){const pid=c.pagina;ntPeekDesmonta(true);ntPainelAbre(pid)}else if(a==='volta'){const ant=c.pilha.at(-1);if(ant)ntPeekAbre(ant,c.pilha.slice(0,-1))}return}
+    if(e.target===ov&&c.fora)ntPeekFecha()});
+  document.body.appendChild(ov);
+  ntPeekMsg(c,'Carregando página…');
+  try{
+    let p=await SyncNotas.abrirPaginaCache?.(id);
+    if(!p){await smCarga;await SyncNotas.listarPaginas();p=await SyncNotas.abrirPagina(id)}
+    if(NP!==c)return;
+    c.paginaDados=p;c.carregando=false;ntPeekPinta(c);
+    (async()=>{try{await SyncNotas.listarPaginas();await ntPeekSincroniza()}catch(e){}})();
+  }catch(e){if(NP!==c)return;c.carregando=false;c.erro=e.message;ntPeekPinta(c)}
+}
+function ntPeekPinta(c){
+  if(NP!==c)return;
+  if(c.erro){ntPeekMsg(c,c.erro);return}
+  const v=ntValidos(c.paginaDados?.doc?.blocos);
+  if(v.corrompido||v.ruins.length){ntPeekMsg(c,'Não foi possível abrir este documento. A versão salva foi preservada.');return}
+  c.tituloEl.value=c.paginaDados.titulo||'';ntPeekMsg(c,'');
+  const prog=v.bons.length>NT_PROG_LIM,ini=prog?v.bons.slice(0,NT_PROG_LOTE):v.bons;
+  ntLazyDecide(c,v.bons);c.shown=ini.slice();ntEditor(c,ini,()=>ntSalvaDoc(c));ntBarra(c);ntBarraPinta(c);
+  if(prog)ntProgramaResto(c,v.bons.slice(NT_PROG_LOTE),ini.at(-1)?.id);
+  c.edEl.replaceChildren(c.el);c.slot.replaceChildren(c.barra);ntPaginaLinks();ntPreCarrega(c);
+}
+function ntPeekTitulo(c){
+  clearTimeout(c.tTimer);const el=c.tituloEl,p=c.paginaDados;if(!el||!p||p.titulo===el.value)return;
+  p.titulo=el.value;p.atualizado=ntAgora();SyncNotas.salvarPagina(p);ntLateralPinta();
+}
+function ntPeekAntes(c){if(c.ed&&c.sujo)ntSalvaDoc(c);ntPeekTitulo(c)}
+async function ntPeekSincroniza(){   // sync remoto com o painel aberto (mesma regra do ntSincroniza: nunca sobrepõe edição em curso)
+  const c=NP;if(!c||c.carregando||!c.paginaDados)return;const id=c.pagina;
+  try{
+    const est=SyncNotas.estado();if(est.indiceConhecido&&!est.paginas.some(x=>x.id===id)){ntPeekFecha();toast('Página excluída.');return}
+    const p=await SyncNotas.abrirPagina(id);if(NP!==c||c.sujo)return;
+    c.paginaDados=p;if(c._progFlush)c._progFlush();
+    if(c.ed&&!ntIgual(p.doc.blocos,c.shown)){const v=ntValidos(p.doc.blocos);if(v.ruins.length||v.corrompido)return;ntAplicaNoEditor(c,p.doc.blocos);c.shown=p.doc.blocos}
+    if(c.tituloEl&&document.activeElement!==c.tituloEl)c.tituloEl.value=p.titulo||'';
+  }catch(e){}
+}
+function ntPeekDesmonta(semHist){
+  const c=NP;if(!c)return;
+  ntPeekAntes(c);clearTimeout(c._barraT);clearTimeout(c.tTimer);c._progId=(c._progId||0)+1;
+  if(c.buscaEl)try{ntBuscaFecha(c)}catch(e){}
+  try{c.ed?.destroy()}catch(e){}
+  c.ed=null;c.barra?.remove();c.ov?.remove();NP=null;
+  if(!semHist&&c.hist&&typeof history!=='undefined'&&history.state?.ntPeek){ntPeekVoltou=true;history.back()}
+}
+function ntPeekFecha(){ntPeekDesmonta(false)}
+window.addEventListener('popstate',()=>{if(ntPeekVoltou){ntPeekVoltou=false;return}if(NP&&NP.hist&&!history.state?.ntPeek)ntPeekDesmonta(true)});   // Voltar do celular fecha o painel
+// Toda página usa o mesmo editor e a área principal.
+function ntNavSnap(){
+  let foco=null;try{const b=ntBlocoEm(NT.ed.state.doc,NT.ed.state.selection.from);foco=b?.node?.attrs?.id||null}catch(e){}
+  return {pagina:NT.pagina,scroll:window.scrollY,foco};
+}
+const ntNavHist=(id,op)=>{if(op?.restaura||op?.semPilha)return;   // (voltar/avançar: a entrada do history já está certa)
+  try{history.replaceState({ntSeq:NTN.seq},'',ntAbaUrl(id))}catch(e){}};
+// após montar: restaura o lugar exato (rolagem + bloco em foco) ou vai ao bloco do link
+function ntPosMonta(op,bloco){
+  const r=op?.restaura;
+  if(r){
+    window.scrollTo(0,r.scroll||0);
+    if(r.scroll){const p=NT.pagina;requestAnimationFrame(()=>{if(NT.pagina===p)window.scrollTo(0,r.scroll)})}
+    if(r.foco&&NT.ed)try{const st=NT.ed.state;let pos=null;st.doc.forEach((n,o)=>{if(pos==null&&n.attrs?.id===r.foco)pos=o});if(pos!=null)NT.ed.view.dispatch(st.tr.setSelection(TT.pm.state.Selection.near(st.doc.resolve(pos+1))).setMeta('addToHistory',false))}catch(e){}
+    return;
+  }
+  if(bloco)ntVaiBloco(NT,bloco);
+}
+async function ntNavPop(s){   // popstate do navegador (Voltar/Avançar, Alt+←/→, botão de voltar do celular)
+  if(s===NTN.seq)return;
+  const atual=NT.pagina&&NT.ed&&!NT.prel&&!NT.laudos?ntNavSnap():null;let alvo=null;
+  if(s<NTN.seq){if(atual)NTN.fut.push(atual);while(NTN.seq>s&&NTN.pilha.length){alvo=NTN.pilha.pop();NTN.seq--;if(NTN.seq>s&&NTN.pilha.length)NTN.fut.push(alvo)}}
+  else{if(atual)NTN.pilha.push(atual);while(NTN.seq<s&&NTN.fut.length){alvo=NTN.fut.pop();NTN.seq++;if(NTN.seq<s&&NTN.fut.length)NTN.pilha.push(alvo)}}
+  NTN.seq=s;
+  if(alvo){if(NP)ntPeekDesmonta(true);await ntPainelAbre(alvo.pagina,'',{restaura:alvo})}
+  else{const p=new URLSearchParams(location.search).get('pagina');if(p&&p!==NT.pagina){if(NP)ntPeekDesmonta(true);await ntPainelAbre(p,'',{semPilha:true})}}   // entrada de antes de recarregar: abre pela URL
+}
+function ntNavVai(d){const alvo=NTN.seq+d;ntNavPop(alvo);try{NTN.ign.push({s:alvo,t:Date.now()});history.go(d)}catch(e){NTN.ign.pop()}}
+function ntVoltarClique(){if(NTN.pilha.length)ntNavVai(-1)}
+function ntAvancarClique(){if(NTN.fut.length)ntNavVai(1)}
+function ntVoltarPara(idx){const d=idx-NTN.pilha.length;if(d<0)ntNavVai(d)}
+window.addEventListener('popstate',()=>{
+  const s=history.state?.ntSeq;if(typeof s!=='number')return;
+  NTN.ign=NTN.ign.filter(x=>Date.now()-x.t<3000);const i=NTN.ign.findIndex(x=>x.s===s);if(i>=0){NTN.ign.splice(i,1);return}
+  ntNavPop(s);
+});
+document.addEventListener('keydown',e=>{
+  if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||typeof tela==='undefined'||tela!=='notas'||document.getElementById('nt_pan'))return;
+  const volta=e.key==='ArrowLeft';if(volta?!NTN.pilha.length:!NTN.fut.length)return;
+  e.preventDefault();e.stopPropagation();volta?ntVoltarClique():ntAvancarClique();
+},true);
+async function ntPainelAbre(id,bloco,op={}){
+  if(id===NT_PREL){ntPrelAbre();return}
+  if(id===NT_LAUDOS){ntLaudosAbre();return}
+  if(!SM.d)return;ntLaudosDesmonta();NT.laudos=false;NT.prel=false;ntAntes();const visita=(NT.visita||0)+1;NT.visita=visita;
+  // 1.79: guarda o lugar da página que está saindo (pilha de Voltar) e o doc dela em memória
+  const sai=NT.pagina&&NT.ed&&NT.pagina!==id?ntNavSnap():null;
+  if(NT.pagina&&NT.paginaDados&&NT.ed)ntMemGuarda(NT.pagina,NT.paginaDados);
+  if(sai&&!op.restaura&&!op.semPilha){
+    NTN.pilha.push(sai);NTN.fut.length=0;NTN.seq++;
+    try{if(history.state?.ntPeek)history.replaceState({ntSeq:NTN.seq},'',ntAbaUrl(id));else history.pushState({ntSeq:NTN.seq},'',ntAbaUrl(id))}catch(e){}
+  }
+  NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
+  const jaNotas=typeof tela!=='undefined'&&tela==='notas'&&!NT.prel&&!NT.laudos&&!!document.querySelector('.nt-conteudo #nt_titulo');
+  try{
+    let doCache=ntMemPega(id);
+    if(!doCache){await SyncNotas.listarPaginasCache?.();doCache=await SyncNotas.abrirPaginaCache?.(id)}
+    if(NT.visita!==visita)return;
+    if(doCache){
+      NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;
+      NT.pagina=id;NT.paginaDados=doCache;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;ntAbertosCache=null;
+      document.title=doCache.titulo||'Sem título';
+      try{localStorage.setItem('pato_ultima_pagina',id)}catch(e){}
+      if(typeof history!=='undefined')ntNavHist(id,op);
+      if(!(jaNotas&&ntAtualizaCabecalho())){if(typeof go==='function'&&tela!=='notas')go('notas');else if(typeof render==='function')render()}
+      await ntMonta();ntPosMonta(op,bloco);if(!op.restaura&&!bloco)window.scrollTo(0,0);ntPreCarrega(NT);
+      (async()=>{try{await smCarga;await SyncNotas.listarPaginas();if(NT.visita!==visita||NT.pagina!==id)return;await ntSincroniza()}catch(e){}})();
+      return;
+    }
+    NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;
+    NT.pagina=id;NT.paginaDados=null;NT.erro='';NT.carregando=true;NT.sujo=false;NT.latMov=false;ntAbertosCache=null;
+    const conhecido=pgAcharMeta(id);if(conhecido)document.title=conhecido.titulo||'Sem título';
+    try{localStorage.setItem('pato_ultima_pagina',id)}catch(e){}
+    if(typeof history!=='undefined')ntNavHist(id,op);
+    if(typeof go==='function'&&tela!=='notas')go('notas');else if(typeof render==='function')render();
+    await smCarga;
+    await SyncNotas.listarPaginas();
+    let p;
+    try{p=await SyncNotas.abrirPagina(id)}catch(e){
+      const est=SyncNotas.estado(),semNotas=est.indiceConhecido&&!est.paginas.some(x=>x.id==='notas');
+      if(id!=='notas'||(!semNotas&&(e.status!==404||est.erro||SM.erro)))throw e;
+      // 1.49.1: com notasDoc antigo ainda no plano, a página nasce dele (nunca vazia por cima do legado).
+      const leg=SM.d?.notasDoc?.blocos?.length?JSON.parse(JSON.stringify(SM.d.notasDoc)):null;
+      const doc=leg||{v:1,blocos:ntBlocos({content:[ntPar('')]},[])};
+      SyncNotas.salvarPagina({id,titulo:'Notas',pasta:'',ordem:0,doc,atualizado:leg?(leg.atualizado||leg.blocos.reduce((a,b)=>String(b.atualizado||'')>a?String(b.atualizado):a,'')||ntAgora()):ntAgora()});
+      p=await SyncNotas.abrirPagina(id);
+    }
+    if(NT.visita!==visita)return;
+    NT.paginaDados=p;ntAplicaLargura();document.title=p.titulo||'Sem título';
+    try{localStorage.setItem('pato_ultima_pagina',id)}catch(e){}
+    if(typeof history!=='undefined')ntNavHist(id,op);
+  }catch(e){if(NT.visita===visita)NT.erro=e.message}
+  finally{if(NT.visita===visita&&NT.carregando){NT.carregando=false;render();await ntMonta();ntPosMonta(op,bloco);ntPreCarrega(NT)}}
+}
+const NTA=(()=>{try{const q=new URLSearchParams(location.search);return q.get('pagina')||(q.get('aba')==='notas'?'notas':'')}catch(e){return ''}})();
+const NTB=(()=>{try{return new URLSearchParams(location.search).get('bloco')||''}catch(e){return ''}})();
+const ntAbaUrl=id=>new URL('./?pagina='+encodeURIComponent(id),location.href).href;
+// 1.78: link interno de texto: ?pagina=<id> abre no painel flutuante; com &bloco=<id do bloco>: ?pagina=<id>&bloco=<id do bloco>. Abre a página (se preciso), abre os toggles ancestrais, rola e destaca ~1,5 s.
+function ntBlocoHref(h){try{const u=new URL(h,location.href);if(u.origin!==location.origin||u.pathname!==location.pathname)return null;const p=u.searchParams.get('pagina'),b=u.searchParams.get('bloco');return p?{p,b:b||''}:null}catch(e){return null}}
+function ntVaiBloco(c,bloco){
+  if(!c?.el||!bloco)return false;
+  c._progFlush?.();
+  const acha=()=>[...c.el.querySelectorAll('[data-id]')].find(e=>e.dataset.id===bloco);
+  let el=acha();
+  for(let i=0;!el&&c.lazy?.size&&i<30;i++){const pai=ntLazyPaiDe(c,bloco);if(!pai)break;ntLazyExp(c,{id:pai,raso:true});el=acha()}   // 1.79: ancestrais fechados guardados
+  if(!el)return false;
+  for(let d=el.closest('[data-type="details"]');d;d=d.parentElement?.closest('[data-type="details"]')){ntPoeAberto(d,true);if(d.dataset.id)ntAbertoSalva(d.dataset.id,true)}
+  el.scrollIntoView({block:'center'});
+  c.alvoId=bloco;const marca=()=>{try{c.ed?.view.dispatch(c.ed.state.tr.setMeta('ntAlvo',1))}catch(e){}};marca();   // (destaque por decoração: o ProseMirror apaga classe posta à mão)
+  clearTimeout(c._alvoT);c._alvoT=setTimeout(()=>{c.alvoId=null;marca()},1500);return true;
+}
+function ntAlvoExt(c){
+  const {Plugin}=TT.pm.state,{Decoration,DecorationSet}=TT.pm.view;
+  return TT.Extension.create({name:'alvoBloco',addProseMirrorPlugins(){return [new Plugin({props:{decorations(st){
+    const ds=[];st.doc.forEach((n,pos)=>{
+      if(n.type.name==='details'&&n.firstChild?.textContent?.trim().toLowerCase()==='aparece em')ds.push(Decoration.node(pos,pos+n.nodeSize,{class:'nt-aparece-oculto'}));
+    });
+    if(c.alvoId)st.doc.descendants((n,pos)=>{if(n.attrs?.id===c.alvoId){ds.push(Decoration.node(pos,pos+n.nodeSize,{class:'nt-alvo'}));return false}});
+    return ds.length?DecorationSet.create(st.doc,ds):null}}})]}});
+}
+async function ntIrBloco(p,b){
+  if(NT.pagina===p&&!NT.carregando&&NT.ed&&!NT.prel&&!NT.laudos){if(NP)ntPeekFecha();if(!ntVaiBloco(NT,b))toast('Bloco não encontrado.');return}
+  if(NP)ntPeekDesmonta(true);
+  await ntPainelAbre(p,b);
+}
+// 1.78: em ociosidade, traz para a memória as páginas linkadas da página aberta (o clique no link monta o painel sem ler o disco).
+function ntPreCarrega(c){
+  if(!c?.el||!SyncNotas.abrirPaginaCache)return;
+  const roda=()=>{if(!c.el)return;const ids=new Set();c.el.querySelectorAll('.nt-plink[data-pagina]').forEach(e=>ids.add(e.dataset.pagina));
+    c.el.querySelectorAll('a[href]').forEach(a=>{const b=ntBlocoHref(a.getAttribute('href'));if(b)ids.add(b.p)});
+    ids.forEach(id=>{if(id&&id!==c.pagina)SyncNotas.abrirPaginaCache(id).catch(()=>{})})};
+  if(typeof requestIdleCallback==='function')requestIdleCallback(roda,{timeout:2000});else setTimeout(roda,300);
+}
+function ntAbaAbre(id){ntAntes();window.open(ntAbaUrl(id),'_blank','noopener')}
+function ntPgClique(e,id){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button){ntAntes();return true}ntPainelAbre(id);return false}
+function ntAbaIni(){if(NTA)go('notas')}
+setTimeout(ntAbaIni,0);
+
+// ===== Barra lateral retrátil: Fixadas / Páginas, arrastar para ordenar =====
+const ntMovel=()=>matchMedia('(max-width:700px)').matches;
+function ntLateralAberta(){if(ntMovel())return !!NT.latMov;try{return localStorage.getItem(NT_LAT)!=='0'}catch(e){return true}}   // celular: sempre começa recolhida
+// Largura (por aparelho, 180 a 480 px; duplo clique na margem volta a 230) e abertura temporária ao passar o mouse sobre o ☰ (só mouse, só no PC).
+const ntLatClamp=w=>Math.max(180,Math.min(480,Math.round(w)||230));
+const ntLatW=()=>{try{return ntLatClamp(+localStorage.getItem(NT_LATW)||230)}catch(e){return 230}};
+function ntLateralAlterna(){
+  const corpo=document.querySelector('.nt-corpo');if(!corpo)return;
+  corpo.classList.remove('lat-hover');   // clicar no botão fixa (ou solta) a barra
+  const off=corpo.classList.toggle('lat-off');
+  if(ntMovel())NT.latMov=!off;else try{localStorage.setItem(NT_LAT,off?'0':'1')}catch(e){}
+  document.getElementById('nt_lat_bt')?.setAttribute('aria-expanded',String(!off));
+}
+// Ao cruzar o breakpoint, aplique a preferência do modo de destino. Uma
+// lateral de desktop aberta não pode cobrir o botão de abertura no celular.
+if(typeof matchMedia==='function')matchMedia('(max-width:700px)').addEventListener?.('change',()=>{
+  const corpo=document.querySelector('.nt-corpo');if(!corpo)return;
+  const aberta=ntLateralAberta();corpo.classList.toggle('lat-off',!aberta);corpo.classList.remove('lat-hover');
+  document.getElementById('nt_lat_bt')?.setAttribute('aria-expanded',String(aberta));
+});
+let ntLatT=0;const NT_LAT_ATRASO=150;   // 1.49: some mais rápido quando o mouse sai
+document.addEventListener('pointerover',e=>{
+  if(e.pointerType!=='mouse')return;
+  const corpo=document.querySelector('.nt-corpo');if(!corpo)return;
+  const em=e.target.closest?.('#nt_lat_bt,#nt_lat,#nt_lat_rz');
+  if(em){
+    clearTimeout(ntLatT);
+    if(em.id==='nt_lat_bt'&&corpo.classList.contains('lat-off')&&!corpo.classList.contains('lat-hover')&&!ntMovel()){
+      corpo.style.setProperty('--nt-lat-x',corpo.getBoundingClientRect().left+'px');corpo.classList.add('lat-hover');
+    }
+    return;
+  }
+  if(corpo.classList.contains('lat-hover')){clearTimeout(ntLatT);ntLatT=setTimeout(()=>corpo.classList.remove('lat-hover'),NT_LAT_ATRASO)}   // tolerância: não pisca no caminho do botão até a barra
+});
+document.documentElement?.addEventListener('mouseleave',()=>{const c=document.querySelector('.nt-corpo.lat-hover');if(c){clearTimeout(ntLatT);ntLatT=setTimeout(()=>c.classList.remove('lat-hover'),NT_LAT_ATRASO)}});
+document.addEventListener('pointerdown',e=>{   // arrastar a margem direita da barra muda a largura
+  const rz=e.target.closest?.('#nt_lat_rz');if(!rz||e.button!==0)return;
+  const corpo=rz.closest('.nt-corpo'),x0=e.clientX,w0=document.getElementById('nt_lat').offsetWidth;let w=w0;e.preventDefault();
+  try{rz.setPointerCapture(e.pointerId)}catch(x){}rz.classList.add('arrasta');
+  const mv=ev=>{w=ntLatClamp(w0+ev.clientX-x0);corpo.style.setProperty('--nt-lat-w',w+'px')},
+    fim=()=>{rz.removeEventListener('pointermove',mv);rz.removeEventListener('pointerup',fim);rz.removeEventListener('pointercancel',fim);rz.classList.remove('arrasta');try{localStorage.setItem(NT_LATW,String(w))}catch(x){}};
+  rz.addEventListener('pointermove',mv);rz.addEventListener('pointerup',fim);rz.addEventListener('pointercancel',fim);
+});
+document.addEventListener('dblclick',e=>{if(!e.target.closest?.('#nt_lat_rz'))return;try{localStorage.removeItem(NT_LATW)}catch(x){}document.querySelector('.nt-corpo')?.style.setProperty('--nt-lat-w','230px')});
+function ntLateralBotao(){return `<button type="button" class="nt-pan-b nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${ntLateralAberta()}">☰</button>`}
+function ntLateralEstrutura(conteudo){return `<div class="nt-corpo${ntLateralAberta()?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div>${conteudo}</div>`}
+let ntPgMenuFecha=null;
+function ntPaginaMenu(id,x,y){
+  if(!pgAchar(id))return;
+  ntPgMenuFecha?.();
+  const m=document.createElement('div');m.id='nt_pg_menu';m.className='nt-menu-bloco nt-pg-menu';m.setAttribute('role','menu');m.setAttribute('aria-label','Página');
+  m.innerHTML='<button type="button" role="menuitem" data-versoes>Versões</button><button type="button" role="menuitem" data-hist>Histórico</button><button type="button" role="menuitem" data-atalhos>Atalhos</button><button type="button" role="menuitem" data-notion>Atualizar do Notion (.zip)</button><button type="button" role="menuitem" data-padroniza title="Frases do achado viram lista e a conclusão fica dentro do item">Padronizar achado + conclusão</button><button type="button" role="menuitem" data-larga aria-checked="'+(!!pgAchar(id).larga)+'" title="Usa toda a largura da tela nesta página">'+(pgAchar(id).larga?'✓ Largura completa':'Largura completa')+'</button><button type="button" role="menuitem" data-oculta title="Página oculta some da barra lateral, mas abre por link e aparece na busca">'+(pgAchar(id).oculta?'Mostrar na lateral':'Ocultar da lateral')+'</button><button type="button" role="menuitem" data-excluir>Excluir</button>';
+  document.body.appendChild(m);
+  const fecha=()=>{m.remove();document.removeEventListener('pointerdown',fora,true);document.removeEventListener('keydown',tecla,true);ntPgMenuFecha=null};ntPgMenuFecha=fecha;
+  const fora=e=>{if(!m.contains(e.target))fecha()},tecla=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fecha()}};
+  document.addEventListener('pointerdown',fora,true);document.addEventListener('keydown',tecla,true);
+  const posiciona=()=>{m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-4))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-4))+'px'};
+  m.onclick=e=>{
+    if(e.target.closest('[data-versoes]')){fecha();ntHistAbre({pagina:id});return}
+    if(e.target.closest('[data-hist]')){fecha();ntHistAbre(NT);return}
+    if(e.target.closest('[data-atalhos]')){fecha();ntAtalhosAbre();return}
+    if(e.target.closest('[data-notion]')){fecha();ntNotionEscolhe(id);ntPainelAbre(id);return}
+    if(e.target.closest('[data-larga]')){fecha();pgMuda(l=>{const x=l.find(y=>y.id===id);if(x){x.larga=!x.larga;x.atualizado=ntAgora()}});ntAplicaLargura();return}
+    if(e.target.closest('[data-oculta]')){fecha();pgMuda(l=>{const x=l.find(y=>y.id===id);if(x){x.oculta=!x.oculta;x.atualizado=ntAgora()}});ntLateralPinta();return}
+    if(e.target.closest('[data-padroniza]')){fecha();ntPadroniza(id);return}
+    if(e.target.closest('[data-excluir]')){m.innerHTML='<span>Excluir esta página?</span><button type="button" data-sim>Excluir</button><button type="button" data-nao>Cancelar</button>';posiciona();m.querySelector('[data-nao]').focus()}
+    else if(e.target.closest('[data-sim]')){fecha();ntPaginaExclui(id)}
+    else if(e.target.closest('[data-nao]'))fecha();
+  };
+  posiciona();m.querySelector('button').focus();
+}
+const NT_ORDEM_ESP='pato_nt_ordem_esp';
+function ntOrdemEspLer(){try{return JSON.parse(localStorage.getItem(NT_ORDEM_ESP)||'{}')||{}}catch(e){return {}}}
+function ntOrdemEspSalva(pasta,ids){try{const m=ntOrdemEspLer();m[pasta||'']=ids;localStorage.setItem(NT_ORDEM_ESP,JSON.stringify(m))}catch(e){}}
+document.addEventListener('contextmenu',e=>{const it=e.target.closest?.('#nt_lat .nt-pg-it');if(!it||it.dataset.esp==='1')return;e.preventDefault();ntPaginaMenu(it.dataset.pg,e.clientX,e.clientY)});
+document.addEventListener('click',e=>{const al=e.target.closest?.('.nt-pg-it .nt-pg-alca');if(!al||ntEngole)return;const it=al.closest('.nt-pg-it');if(it?.dataset.esp==='1')return;e.preventDefault();const r=al.getBoundingClientRect();ntPaginaMenu(it.dataset.pg,r.left,r.bottom)});
+document.addEventListener('keydown',e=>{if(!['Enter',' '].includes(e.key)||!e.target.matches?.('.nt-pg-it .nt-pg-alca'))return;e.preventDefault();e.target.click()});
+const NT_SVG_GRIP='<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="4" cy="2.5" r=".95" fill="currentColor"/><circle cx="8" cy="2.5" r=".95" fill="currentColor"/><circle cx="4" cy="6" r=".95" fill="currentColor"/><circle cx="8" cy="6" r=".95" fill="currentColor"/><circle cx="4" cy="9.5" r=".95" fill="currentColor"/><circle cx="8" cy="9.5" r=".95" fill="currentColor"/></svg>';
+const NT_SVG_MOVER='<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 4.2h4l1.3 1.4H13.5v6.7H2.5z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M6.5 9h3.8m-1.4-1.4L10.3 9l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const NT_SVG_ABA='<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9.5 3h3.5v3.5M12.8 3.2L7 9M12 9.2v3.3H3.5V4h3.3" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const NT_SVG_PIN='<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M5.5 2.5h5l-.8 3.8 1.8 1.9v1.1H8.6V13.5l-.6 1-.6-1V9.3H4.5V8.2l1.8-1.9z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>';
+function ntLateralHtml(){
+  const todas=ntPaginasMeta().filter(p=>p.id!=='notas'),l=todas.filter(p=>!p.oculta).sort(ntPgOrdem),fix=l.filter(p=>p.fixada),res=l.filter(p=>!p.fixada);
+  const item=p=>`<div class="nt-pg-it${NT.pagina===p.id?' on':''}" data-pg="${esc(p.id)}"><a class="nt-pg-nome" href="${esc(ntAbaUrl(p.id))}" draggable="false" onclick="return ntPgClique(event,'${esc(p.id)}')">${esc(p.titulo||'Sem título')}</a><button type="button" class="nt-pg-mover" title="Mover para…" aria-label="Mover ${esc(p.titulo||'Sem título')} para…" onclick="ntPaginaMoverMenu('${esc(p.id)}')">${NT_SVG_MOVER}</button><button type="button" class="nt-pg-aba" title="Abrir em nova aba" aria-label="Abrir ${esc(p.titulo||'Sem título')} em nova aba" onclick="ntAbaAbre('${esc(p.id)}')">${NT_SVG_ABA}</button><button type="button" class="nt-pg-pin${p.fixada?' on':''}" title="${p.fixada?'Desafixar':'Fixar'}" aria-label="${p.fixada?'Desafixar':'Fixar'} ${esc(p.titulo||'Sem título')}" onclick="ntPaginaFixa('${esc(p.id)}')">${NT_SVG_PIN}</button></div>`;
+  const f=NT.pastaForm,form=id=>{
+    if(!f||f.id!==id)return '';
+    if(f.a==='excluir')return `<div class="nt-pt-form">Excluir pasta? As páginas ficam fora dela. <button type="button" onclick="ntPastaExclui('${esc(id)}')">Excluir</button><button type="button" onclick="NT.pastaForm=null;ntLateralPinta()">Cancelar</button></div>`;
+    return `<form class="nt-pt-form" onsubmit="event.preventDefault();ntPastaSalva()"><input class="nt-pt-titulo" data-form-pasta="${esc(id)}" aria-label="Nome da pasta" maxlength="200" required value="${esc(f.rascunho??ntPastas().find(p=>p.id===id)?.titulo??'')}"><button type="submit">Salvar</button><button type="button" onclick="NT.pastaForm=null;ntLateralPinta()">Cancelar</button></form>`;
+  };
+  const fechadas=ntLsLista(NT_PT_FECHADAS)||[];
+  const norm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+  const itensDe=(xs)=>{
+    return xs.map(x=>item(x)).join('');
+  };
+  const pastas=[...ntPastas()].filter(f=>{const t=todas.filter(x=>ntPastaDa(x)===f.id);return !(t.length&&t.every(x=>x.oculta))}).sort(ntPgOrdem).map(p=>`<section class="nt-pt" data-pasta="${esc(p.id)}"><div class="nt-pt-cab"><button type="button" class="nt-pt-nome" aria-expanded="${!fechadas.includes(p.id)}" onclick="ntPastaAlterna('${esc(p.id)}')"><svg class="nt-pt-ch" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(p.titulo)}</span></button><button type="button" class="nt-pt-ic" title="Renomear pasta" aria-label="Renomear pasta" onclick="ntPastaForm('${esc(p.id)}','renomear')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12l-2.8.8.8-2.8 7.7-7.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt-pt-ic nt-pt-del" title="Excluir pasta" aria-label="Excluir pasta" onclick="ntPastaForm('${esc(p.id)}','excluir')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.8 4.2h10.4M6 4.2V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2m-5.8 0 .6 8.3a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${form(p.id)}<div class="nt-pg-lista" data-sec="pg" data-pasta="${esc(p.id)}"${fechadas.includes(p.id)?' hidden':''}>${itensDe(res.filter(x=>ntPastaDa(x)===p.id))||'<p class="mut nt-pg-vazio">Pasta vazia</p>'}</div></section>`).join('');
+  return `<div class="nt-lat-acoes"><button type="button" onclick="ntAbre()" title="Nova nota">+ Nota</button><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntQuickSwitcher()" title="Ir para página (Alt+K)">Ir para…</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastas}</div>`;
+}
+function ntLateralPinta(){
+  if(NTD)return;const el=document.getElementById('nt_lat');if(!el)return;
+  const i=el.querySelector('.nt-pt-titulo'),foco=i&&document.activeElement===i,pos=foco?[i.selectionStart,i.selectionEnd]:null;
+  if(i&&NT.pastaForm?.id===i.dataset.formPasta)NT.pastaForm.rascunho=i.value;
+  const h=ntLateralHtml();if(!foco&&el._ultHtml===h)return;
+  el._ultHtml=h;el.innerHTML=h;if(foco){const novo=el.querySelector('.nt-pt-titulo');novo?.focus();novo?.setSelectionRange(...pos)}
+}
+// Arrastar (mouse: segurando o item e movendo; toque: pela alça ⋮⋮). O alvo é decidido pelo meio das linhas da mesma seção.
+let NTD=null,ntEngole=false;
+function ntArrastoMarca(){
+  const d=NTD;if(!d)return null;
+  document.querySelectorAll('#nt_lat .alvo-antes,#nt_lat .alvo-depois,#nt_lat .alvo-pasta').forEach(x=>x.classList.remove('alvo-antes','alvo-depois','alvo-pasta'));
+  const ehEsp=d.id===NT_PREL||d.id===NT_LAUDOS;
+  if(!d.pasta&&!ehEsp){
+    const el=document.elementFromPoint(d.x,d.y),cab=el?.closest('.nt-pt-cab'),lista=el?.closest('.nt-pg-lista');
+    if(cab){const pasta=cab.parentElement.dataset.pasta;cab.classList.add('alvo-pasta');return {pasta}}
+    if(lista&&lista.dataset.sec===d.lista.dataset.sec)d.destino=lista;else d.destino=d.lista;
+  }else if(ehEsp){
+    d.destino=d.lista;
+  }
+  const dest=d.pasta?d.lista:d.destino||d.lista,outros=[...dest.children].filter(x=>x!==d.it&&x.matches(d.pasta?'.nt-pt':'.nt-pg-it'));
+  if(!outros.length){dest.classList.add('alvo-pasta');return d.pasta?null:{pasta:dest.dataset.pasta}}
+  const ref=outros.find(x=>{const r=x.getBoundingClientRect();return d.y<r.top+r.height/2}),alvo=ref||outros[outros.length-1];
+  alvo.classList.add(ref?'alvo-antes':'alvo-depois');return {ref:d.pasta?alvo.dataset.pasta:alvo.dataset.pg,depois:!ref,...(!d.pasta&&dest.dataset.sec!=='fix'?{pasta:dest.dataset.pasta}:{})};
+}
+function ntArrastoFim(aplica){
+  const d=NTD;if(!d)return;NTD=null;
+  d.it.classList.remove('arrastando');document.querySelectorAll('#nt_lat .alvo-antes,#nt_lat .alvo-depois,#nt_lat .alvo-pasta').forEach(x=>x.classList.remove('alvo-antes','alvo-depois','alvo-pasta'));
+  if(d.ativo){ntEngole=true;setTimeout(()=>{ntEngole=false},100);if(aplica&&d.alvo){
+    if(d.pasta)ntPastaMove(d.id,d.alvo.ref,d.alvo.depois);
+    else{
+      const dest=d.destino||d.lista,ehEsp=d.id===NT_PREL||d.id===NT_LAUDOS;
+      if(ehEsp||dest.querySelector('[data-esp="1"]')){
+        const ids=[...dest.querySelectorAll(':scope > .nt-pg-it')].map(el=>el.dataset.pg).filter(x=>x&&x!==d.id);
+        let idx=d.alvo.ref?ids.indexOf(d.alvo.ref):ids.length;if(idx<0)idx=ids.length;else if(d.alvo.depois)idx++;
+        ids.splice(idx,0,d.id);ntOrdemEspSalva(dest.dataset.pasta||'',ids);
+        if(ehEsp)ntLateralPinta();
+        else{
+          const normIds=ids.filter(x=>x!==NT_PREL&&x!==NT_LAUDOS),pos=normIds.indexOf(d.id);
+          const refN=pos>0?normIds[pos-1]:normIds[pos+1]||null;
+          ntPaginaMove(d.id,refN,pos>0,d.alvo.pasta);
+        }
+      }else ntPaginaMove(d.id,d.alvo.ref,d.alvo.depois,d.alvo.pasta);
+    }
+  }else ntLateralPinta()}
+}
+document.addEventListener('pointerdown',e=>{
+  const it=e.target.closest?.('.nt-pg-it,.nt-pt-cab');if(!it||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('button:not(.nt-pt-nome),input,select'))return;
+  if(e.pointerType!=='mouse')return;
+  const pasta=it.matches('.nt-pt-cab'),linha=pasta?it.parentElement:it;
+  NTD={it:linha,pasta,id:pasta?linha.dataset.pasta:it.dataset.pg,lista:linha.parentElement,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,pid:e.pointerId,ativo:false,alvo:null};
+});
+document.addEventListener('pointermove',e=>{
+  const d=NTD;if(!d||e.pointerId!==d.pid)return;
+  if(!d.it.isConnected){NTD=null;return}
+  if(!d.ativo){if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5)return;d.ativo=true;d.it.classList.add('arrastando');try{getSelection().removeAllRanges()}catch(x){}}
+  e.preventDefault();d.x=e.clientX;d.y=e.clientY;d.alvo=ntArrastoMarca();
+},{passive:false});
+document.addEventListener('pointerup',e=>{if(NTD&&e.pointerId===NTD.pid)ntArrastoFim(true)});
+document.addEventListener('pointercancel',e=>{if(NTD&&e.pointerId===NTD.pid)ntArrastoFim(false)});
+document.addEventListener('click',e=>{if(ntEngole){ntEngole=false;e.stopPropagation();e.preventDefault()}},true);
+document.addEventListener('selectstart',e=>{if(NTD?.ativo)e.preventDefault()});
+
+// ===== Painel de atalhos (Ctrl+/): só o que existe de fato na aba =====
+const NT_ATALHOS=[
+  ['Formatar o texto selecionado (ou o que for digitado)',[[['Ctrl+B'],'Negrito'],[['Ctrl+I'],'Itálico'],[['Ctrl+U'],'Sublinhado'],[['Ctrl+Shift+S'],'Tachado'],
+    [['Ctrl+K'],'Link: abre um campo (Enter aplica, Esc cancela, vazio remove)'],[['Ctrl+Shift+H'],'Aplica a cor padrão (★ na paleta de cores); sem padrão, fundo amarelo; de novo, remove'],
+    [['**texto**','*texto*','~~texto~~'],'Digitar assim vira negrito, itálico, tachado'],[['Ctrl+clique'],'Abre o link do texto'],[['Barra de cima'],'B I U S, cor/realce (★ marca a cor padrão do Ctrl+Shift+H), frases, histórico e Atalhos (botões acesos = ativo)']]],
+  ['Criar blocos',[[['/'],'Menu de blocos: Título 1/2/3, Texto, Toggle, Lista, Lista numerada, Checklist, Citação, Destaque, Divisória, Imagem, Página (↑ ↓ escolhem, Enter aplica, Esc fecha)'],
+    [['> '],'Toggle'],[['# ','## ','### '],'Título 1, 2, 3'],[['- ','* ','+ '],'Lista com marcadores'],[['1. '],'Lista numerada'],[['[] '],'Checklist'],[['---'],'Divisória'],
+    [['Ctrl+Alt+1/2/3'],'Título 1, 2, 3'],[['Ctrl+Alt+0'],'Texto comum'],[['Ctrl+Shift+8'],'Lista com marcadores'],[['Ctrl+Shift+7'],'Lista numerada'],[['Ctrl+Shift+9'],'Checklist'],[['Ctrl+Shift+B'],'Citação'],[['Alt+A'],'Novo toggle no topo (também o botão +)']]],
+  ['Mover e aninhar',[[['Tab'],'Entra no toggle anterior; depois de outro bloco (texto, título, imagem…) recua um nível, como filho dele (no máximo 1 nível abaixo do anterior); em lista, aninha o item. O 1º item de uma lista logo depois de um toggle entra no toggle'],
+    [['Shift+Tab'],'Tira um nível de recuo; sem recuo, sai do toggle; em lista, desaninha. Item de lista de nível mais alto dentro de um toggle sai para depois dele'],
+    [['⋮⋮'],'Alça à esquerda do bloco: arrastar muda a ordem; clicar/tocar abre Subir, Descer, Entrar, Sair, Apagar'],[['▶'],'Abre/fecha o toggle (o estado fica neste aparelho)'],[['Ctrl+Alt+T'],'Abre/fecha todos os toggles da página'],[['Ctrl+Enter'],'Abre/fecha o toggle onde está o cursor']]],
+  ['Selecionar blocos',[[['Arrastar por fora do texto'],'Desenha um retângulo: cada célula (frase, imagem, item de lista) que ele cruza fica selecionada, em qualquer nível; o toggle inteiro só quando passa pela linha do título (no toque não há retângulo)'],[['Delete','Backspace'],'Apaga o grupo de uma vez'],[['Ctrl+C','Ctrl+X'],'Copia ou recorta o grupo'],[['Tab','Shift+Tab'],'O grupo entra no toggle de cima, recua ou sai do toggle (como com o cursor, bloco a bloco quando os níveis são misturados)'],[['⋮⋮'],'Arrastar a alça de um bloco do grupo move o grupo todo'],[['Esc','clique'],'Limpa a seleção']]],
+  ['Buscar',[[['Ctrl+F'],'Busca nesta página (na aba Notas): destaca tudo, mostra n/total; Enter e Shift+Enter navegam, Esc fecha; abre os toggles fechados'],[['Alt+K'],'Ir para página (Quick Switcher estilo Notion)'],[['Ctrl+P'],'Busca global em qualquer aba: páginas, questões, flashcards, tarefas, calendário, laudos'],[['Ctrl+K'],'Busca global (dentro do texto das Notas, Ctrl+K continua sendo link)']]],
+  ['Lembretes, frases e histórico',[[['@'],'Lembrete: Hoje, Amanhã, dia da semana, dd/mm, dd/mm hh:mm. Vira um chip e uma tarefa do plano; clique no chip para mudar a data; apagar o chip não apaga a tarefa'],[['/ Frase'],'Insere uma frase-padrão salva (filtre digitando, Enter insere)'],[['✚ Frase'],'Salva o texto selecionado como frase-padrão'],[['📋'],'Renomear e apagar frases'],[['🕘 Histórico'],'Versões anteriores (precisa de internet): ver, restaurar a página ou um bloco como edição nova']]],
+  ['Imagem',[[['Ctrl+V'],'Cola a imagem no cursor (reduz e envia)'],[['Arrastar arquivo'],'Solta a imagem no texto'],[['/ Imagem'],'Escolhe um arquivo'],[['Duplo clique na imagem'],'Abre a imagem grande (zoom, arrastar, Esc fecha). Backspace/Delete ou o menu do bloco apaga']]],
+  ['Páginas',[[['☰'],'Passar o mouse mostra a lista de páginas por cima do texto (some ao sair); clicar fixa, clicar de novo solta. Arrastar a margem direita da lista muda a largura (duplo clique volta ao padrão)'],[['+ Nova página'],'Cria e abre uma página'],[['/ Página'],'Cria uma página e coloca um link para ela no ponto do cursor'],
+    [['Clicar na página'],'Abre no painel grande, com o mesmo editor e a mesma barra'],[['Arrastar o item'],'Muda a ordem dentro da seção (no toque, pela alça ⋮⋮)'],[['📌'],'Fixa ou desafixa'],[['Esc','✕','clique fora'],'Fecha o painel e salva'],[['↗','Ctrl+clique','clique do meio'],'Abre a página (ou as Notas) em outra aba do navegador: várias páginas ao mesmo tempo, o que se escreve numa aparece na outra'],[['🗑'],'Exclui a página (pede confirmação)']]],
+  ['Geral',[[['Ctrl+Z'],'Desfazer'],[['Ctrl+Y','Ctrl+Shift+Z'],'Refazer'],[['Ctrl+/'],'Abre/fecha este painel'],[['Esc'],'Fecha este painel']]],
+];
+const ntAtalhosAberto=()=>!!document.getElementById('nt_atalhos');
+function ntAtalhosAbre(){
+  if(ntAtalhosAberto())return;
+  const ov=document.createElement('div'),ant=document.activeElement;ov.id='nt_atalhos';ov.className='nt-atalhos';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Atalhos das Notas');
+  ov.innerHTML=`<div class="nt-atalhos-c"><div class="nt-atalhos-t"><b>Atalhos e funções das Notas</b><button type="button" aria-label="Fechar">✕</button></div><div class="nt-atalhos-l">${NT_ATALHOS.map(([g,l])=>`<h3>${esc(g)}</h3>${l.map(([k,d])=>`<div class="nt-at-r"><span class="nt-at-k">${k.map(x=>`<kbd>${esc(x)}</kbd>`).join(' ')}</span><span>${esc(d)}</span></div>`).join('')}`).join('')}</div></div>`;
+  ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('.nt-atalhos-t button'))ntAtalhosFecha()});
+  ov._ant=ant;document.body.appendChild(ov);ov.querySelector('.nt-atalhos-t button').focus();
+}
+function ntAtalhosFecha(){const ov=document.getElementById('nt_atalhos');if(!ov)return;ov.remove();try{ov._ant?.focus?.()}catch(e){}}
+document.addEventListener('keydown',e=>{
+  if(tela!=='notas'&&!NP)return;
+  if((e.ctrlKey||e.metaKey)&&(e.key==='/'||e.code==='Slash'||e.code==='IntlRo')){e.preventDefault();e.stopPropagation();ntAtalhosAberto()?ntAtalhosFecha():ntAtalhosAbre();return}
+  if(e.key!=='Escape')return;
+  if(ntSelMenuFecha){e.preventDefault();e.stopPropagation();ntSelMenuFecha();return}
+  if(ntAtalhosAberto()){e.preventDefault();e.stopPropagation();ntAtalhosFecha();return}
+  const modal=[...document.querySelectorAll('.nt-modal')].pop();if(modal){e.preventDefault();e.stopPropagation();ntModalFecha(modal);return}   // histórico, frases e busca global: Esc fecha a de cima
+  if(document.querySelector('.nt-lemb-pop'))return;
+  const bs=[NP,NT].find(x=>x?.ed&&x.el?.isConnected&&ntBselPos(x.ed.state).length);if(bs){e.preventDefault();e.stopPropagation();bs.ed.view.dispatch(ntBselMeta(bs.ed.state.tr,[]));return}   // Esc limpa a seleção de blocos
+  const bb=[NP,NT].find(x=>x?.buscaEl);if(bb){e.preventDefault();e.stopPropagation();ntBuscaFecha(bb);return}   // Esc fecha a busca da página
+  if(e.target.closest?.('.nt-link'))return;   // o campo do link trata o próprio Esc
+  if(document.querySelector('.nt-slash'))return;   // o menu "/" trata o Esc
+  const pal=document.querySelector('.nt-paleta:not([hidden])');if(pal){e.preventDefault();e.stopPropagation();pal.hidden=true;return}
+  if(NTD){e.stopPropagation();ntArrastoFim(false);return}
+  if(NP){e.preventDefault();e.stopPropagation();ntPeekFecha();return}   // 1.77: Esc fecha o painel flutuante da página
+},true);
+// Clicar fora fecha o menu da alça e a paleta de cores.
+document.addEventListener('pointerdown',e=>{
+  for(const c of [NT,NP]){
+    if(c?.menuEl&&!c.menuEl.hidden&&!e.target.closest?.('.nt-menu-bloco,.nt-alca'))c.menuEl.hidden=true;
+    const pal=c?.barra?.querySelector('.nt-paleta');if(pal&&!pal.hidden&&!e.target.closest?.('.nt-paleta,[data-m="cor"]'))pal.hidden=true;
+  }
+});
+window.addEventListener('beforeunload',()=>ntAntes());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)ntAntes()});
