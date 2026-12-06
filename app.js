@@ -4993,10 +4993,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)ntAntes()})
 typeof window!=='undefined'&&typeof matchMedia==='function'&&typeof document!=='undefined'&&document.documentElement&&(function(){
   const mq=matchMedia('(max-width:600px)'),vv=window.visualViewport,R=document.documentElement;
   const campo=el=>!!(el&&el.closest&&el.closest('.nt-ed,[contenteditable="true"],#nt_titulo'));
-  // 1.2.1: qualquer campo de texto em foco (ou o teclado encolhendo o visualViewport) esconde a barra de abas; fora disso ela fica sempre visivel
+  // 1.2.1: so o teclado aberto de verdade (visualViewport encolhe >120px) esconde a barra de abas; foco num campo sem teclado nao esconde (a barra ficava presa sumida)
   const txt=el=>!!(el&&el.matches&&el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=file]):not([type=color]),textarea,[contenteditable="true"]'));
   let kpx=0;
-  const kb=()=>{kpx=mq.matches&&vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;R.style.setProperty('--kb',kpx+'px');document.body.classList.toggle('kb-on',mq.matches&&(kpx>120||txt(document.activeElement)))};
+  const kb=()=>{kpx=mq.matches&&vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;R.style.setProperty('--kb',kpx+'px');document.body.classList.toggle('kb-on',mq.matches&&kpx>120)};
   const marca=()=>document.body.classList.toggle('ed-foco',mq.matches&&campo(document.activeElement)&&!document.activeElement.closest('.nt-pan'));
   let t=0;
   document.addEventListener('focusin',()=>{clearTimeout(t);marca();kb()});

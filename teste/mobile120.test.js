@@ -73,7 +73,7 @@ test('barra de abas do celular: sem esconder ao rolar, só some com o teclado ab
   assert.ok(/\.nt-topo/.test(rolagem) && !/nav/.test(rolagem));
   assert.ok(!/classList\.(add|toggle)\([^)]*\)[^;]*header nav/.test(app));
   // o teclado só esconde a barra quando de fato aberto (k>120) e reconfere ao navegar
-  assert.match(app, /classList\.toggle\('kb-on',mq\.matches&&\(kpx>120\|\|txt\(document\.activeElement\)\)\)/);
+  assert.match(app, /classList\.toggle\('kb-on',mq\.matches&&kpx>120\)/);
   assert.match(app, /\['popstate','pageshow','visibilitychange'\]/);
 });
 

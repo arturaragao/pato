@@ -74,11 +74,11 @@ test('Pato 1.2.0: celular 390x844', { timeout: 240000 }, async (t) => {
     assert.equal(await ev("getComputedStyle(document.getElementById('app')).animationName"), 'pt-fade');
   });
 
-  await t.test('11) teclado aberto esconde a barra de abas', async () => {
+  await t.test('11) foco sem teclado NAO esconde a barra de abas (so o teclado aberto esconde)', async () => {
     await abreNotas();
     assert.notEqual((await rect('header nav')).d, 'none', 'barra visivel sem teclado');
     await ev("document.getElementById('nt_titulo').focus()"); await espera(400);
-    assert.equal((await rect('header nav')).d, 'none', 'barra escondida com campo em foco');
+    assert.notEqual((await rect('header nav')).d, 'none', 'barra continua visivel com campo em foco e sem teclado');
     await ev("document.activeElement.blur()"); await espera(500);
     assert.notEqual((await rect('header nav')).d, 'none', 'barra volta ao fechar o teclado');
   });
