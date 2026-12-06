@@ -377,3 +377,20 @@ main.pt-fade{animation:pt-fade .18s ease-out}
   body .nt-topo .b,body .nt-topo .nt-inicio{min-height:28px;min-width:28px;padding-top:0;padding-bottom:0}
   body .nt-barra button{min-height:28px;min-width:28px}
 }
+/* 1.4.0 (Radio 1.84.0): celular — "Mais" da barra inferior (abas alem das 4 principais: Painel) */
+header nav button.nav-extra{display:none}
+@media(max-width:600px){
+  header nav .nav-mais{flex:1 1 0;min-width:0;min-height:48px;margin:6px 0;padding:4px 2px;border-radius:14px;background:none;color:var(--mut);font:600 12px/1.1 var(--fb);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;cursor:pointer}
+  header nav .nav-mais.on,header nav .nav-mais.aberto{background:color-mix(in srgb,var(--pri) 12%,transparent);color:var(--pri-tx);font-weight:800}
+  header nav .nav-mais::before,#nav_mais button::before{content:"";flex:none;width:24px;height:24px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+  header nav .nav-mais::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Ccircle cx='5' cy='12' r='1.9'/%3E%3Ccircle cx='12' cy='12' r='1.9'/%3E%3Ccircle cx='19' cy='12' r='1.9'/%3E%3C/svg%3E")}
+  #nav_mais{position:fixed;right:8px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:955;min-width:220px;max-width:calc(100vw - 16px);padding:6px;border-radius:18px;background:var(--card);border:1px solid var(--bd);box-shadow:0 8px 28px rgba(0,0,0,.3);display:flex;flex-direction:column}
+  #nav_mais button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:0;border-radius:12px;background:none;color:var(--tx);font:600 1rem var(--fb);text-align:left;cursor:pointer}
+  #nav_mais button.on{background:color-mix(in srgb,var(--pri) 12%,transparent);color:var(--pri-tx);font-weight:800}
+  header nav button[data-k="painel"]::before,#nav_mais button[data-k="painel"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20V11M12 20V5M19 20v-7'/%3E%3C/svg%3E")}
+}
+/* 1.4.0: filtro Origem da aba Questões (chips de fonte e ano) */
+.pt-orig{margin-top:14px}
+.pt-orig .dimg{margin:6px 0}
+.pt-orig .tag small{opacity:.7;font-weight:600}
+.trw.ar .ct em{color:#fff;opacity:.85}

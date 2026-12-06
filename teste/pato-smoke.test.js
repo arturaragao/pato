@@ -31,6 +31,7 @@ test('Pato smoke test no Chrome headless (banco vazio, 4 abas, botão SVG Config
       ['tarefas', 'Tarefas'],
       ['fc', 'Flashcards'],
       ['questoes', 'Questões'],
+      ['painel', 'Painel'],
     ]);
     assert.equal(info.hasCfgBtn, true);
     assert.equal(info.hasPatoCadastro, true);

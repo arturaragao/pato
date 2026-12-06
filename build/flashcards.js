@@ -142,7 +142,8 @@ function fcMeta(c){
 const fcTemImagem=c=>fcMeta(c).comImagem;
 function fcChaveParts(chave){
   const p=String(chave||'').split('|').map(s=>s.trim());
-  const a=p[0]||'',t=p[1]||'',s=p[2]||'';
+  const og=x=>x&&typeof ptTagOrigem==='function'&&ptTagOrigem(x)?'':x;   // 1.4.0: origem/ano (SBP, TE 2012...) nunca são tema/subtema
+  const a=p[0]||'',t=og(p[1])||'',s=og(p[2])||'';
   if(!a&&!t&&!s)return null;
   const aNome=(typeof AREA_BY!=='undefined'&&AREA_BY[a]?.nome)||a;
   return {a,t,s,aNome,areaK:a+'|',temaK:t?a+'|'+t+'|':'',fullK:s?a+'|'+t+'|'+s:(t?a+'|'+t+'|':a+'|')};

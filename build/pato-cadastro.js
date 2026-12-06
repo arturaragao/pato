@@ -4,7 +4,7 @@ function prAvisoBloco(){return ''}
 function prProvaBloco(){return ''}
 function prDadosBloco(){return ''}
 function prTagsBloco(){return ''}
-function vFoco(){return ''}
+// vFoco (card "Foco" do Painel) está em pato-painel.js
 
 const PATO_AREAS_SUG = [
   'Patologia Geral', 'Ginecopatologia', 'Mama', 'Gastrointestinal',

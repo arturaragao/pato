@@ -39,7 +39,7 @@ test('clicar na aba não retoma bloco sozinho; "estudar" cai em Questões', () =
 });
 
 test('aba Estudar saiu da navegação; Questões renderiza a tela da Estudar', () => {
-  assert.ok(app.includes("const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões']];"));
+  assert.ok(app.includes("const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões'],['painel','Painel']];"));
   assert.ok(app.includes('questoes:vEstudarPt,'));
   assert.ok(!app.includes("['estudar','Estudar']"));
 });

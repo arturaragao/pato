@@ -1,4 +1,4 @@
-// Banco CBR app 1.3.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.4.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -7011,9 +7011,9 @@ const AREA_BY=Object.fromEntries([...AREAS,SEM,{...SEM,id:'usg'}].map(a=>[a.id,a
 const ORDEM_AREAS_ESTUDAR=['neuro','cp','tor','mama','dig','uro','go'];
 const nomeArea=s=>({'sistema digestorio':'Trato gastrointestinal','sistema urogenital':'Trato urogenital','us em ginecologia e obstetricia':'Ginecologia e Obstetrícia'}[norm(s)]||s);
 const META=new Set(['medicina','radiologia','provas cbr','titulo','titulo rddi','teorica','teorico-pratica','primeiro semestre','segundo semestre','imagem diagnostica','prova seriada','autorais']);
-const isMeta=t=>META.has(norm(t))||/^20\d\d$/.test(t);
+const isMeta=t=>META.has(norm(t))||/^20\d\d$/.test(t)||ptTagOrigem(t);
 function areaDe(q){
-  const ov=over[q.id]; if(ov) return ov; if(q.ar&&AREA_BY[q.ar]) return q.ar;
+  const ov=over[q.id]; if(ov&&AREA_BY[ov]) return ov; if(q.ar&&String(q.ar).trim()) return ptAreaRegistra(q.ar);
   const tg=q.tags.map(norm);
   for(const a of AREAS) if(tg.some(t=>a.kw.some(k=>t.includes(k)))) return a.id;
   return 'sem';
@@ -7425,7 +7425,7 @@ function tabsOrdenadas(){const base=TABS.map(t=>t[0]),o=(cfg.tabs||[]).filter(k=
 })();
 
 // ===== telas =====
-const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões']];
+const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões'],['painel','Painel']];
 function goAba(k){go.aba=true;try{go(k)}finally{go.aba=false}}
 function go(t,s){if(tela==='notas'&&typeof ntAntes==='function')ntAntes();if(t==='estudar')t='questoes';if(t==='fc'&&!s&&!go.aba&&fcAbre())return;if(t==='tarefas')smkIni();if(tela!==t)setTimeout(()=>{if(typeof ptFade==='function')ptFade()},0);tela=t;sub=s??null;render();scrollTo(0,0)}
 function render(){aplicaLayout();aplicaTema();
@@ -7771,7 +7771,7 @@ async function gerarIA(id){
 // ---- quiz ----
 function tituloQ(q,comArea=true){
   const e=etapaDe(q),et=e==='prática'?'Prática':e==='teórica'?'Teórica':'',ano=anoDe(q),au=q.tags.some(t=>norm(t)==='autorais');
-  return esc(['CBR',au?'Autoral':'',et,ano].filter(Boolean).join(' ')+(comArea?' - '+AREA_BY[q._a].nome:''));
+  return esc(ptOrigemTxt(q)+(comArea?(ptOrigemTxt(q)?' - ':'')+AREA_BY[q._a].nome:''));
 }
 const TES='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12"/></svg>';
 function nvBloco(){
@@ -7874,7 +7874,7 @@ function vQuiz(){
   const imgsC=fb?galeria(q,'c'):'';
   const last=sess.i>=sess.ids.length-1;
   return `${sess.sim?`<div class="timer"><span id="tm"></span></div>`:''}
-  <div class="qlay"><div style="min-width:0"><div class="card"><div class="row mut"><span>Questão ${sess.i+1}/${sess.ids.length}</span><small class="qpos" title="Posição da questão na página Questões do Notion">Notion #${q.n??'—'}</small><b class="qtitle">${tituloQ(q,fb)}</b>${fb?qDificuldade(q):''}${fb?prProvaBloco(q):''}</div>${fb?prAvisoBloco(q):''}
+  <div class="qlay"><div style="min-width:0"><div class="card"><div class="row mut"><span>Questão ${sess.i+1}/${sess.ids.length}</span>${ptCabQ(q,fb)}${fb?qDificuldade(q):''}${fb?prProvaBloco(q):''}</div>${fb?prAvisoBloco(q):''}
   ${fb?`${q.tags.length||q.cl?.length?`<div class="mut" style="font-size:.82rem;margin-top:10px">Classificação do banco/Codex: ${esc([AREA_BY[q._a].nome,...(q.cl||[])].join(' › '))}</div>${q.tags.length?`<div class="tagstop">${tgHtml('q')}</div>`:''}`:''}`:''}
   ${qEnunciado(q,imgs)}${alts}
   ${precisaConf()?`<div class="conf"><p class="mut">Quão seguro você está de ${sel})?</p><button class="b" onclick="responder('${sel}','certeza')">${keyLab('cert')} · Certeza</button><button class="b s" onclick="responder('${sel}','duvida')">${keyLab('duv')} · Dúvida</button><button class="b s" onclick="responder('${sel}','chute')">${keyLab('chu')} · Chute</button></div>`:''}
@@ -8118,7 +8118,8 @@ function fcMeta(c){
 const fcTemImagem=c=>fcMeta(c).comImagem;
 function fcChaveParts(chave){
   const p=String(chave||'').split('|').map(s=>s.trim());
-  const a=p[0]||'',t=p[1]||'',s=p[2]||'';
+  const og=x=>x&&typeof ptTagOrigem==='function'&&ptTagOrigem(x)?'':x;   // 1.4.0: origem/ano (SBP, TE 2012...) nunca são tema/subtema
+  const a=p[0]||'',t=og(p[1])||'',s=og(p[2])||'';
   if(!a&&!t&&!s)return null;
   const aNome=(typeof AREA_BY!=='undefined'&&AREA_BY[a]?.nome)||a;
   return {a,t,s,aNome,areaK:a+'|',temaK:t?a+'|'+t+'|':'',fullK:s?a+'|'+t+'|'+s:(t?a+'|'+t+'|':a+'|')};
@@ -9088,7 +9089,7 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function')
 
 // ---- painel ----
 // Boxes do painel, na ordem padrão; a ordem escolhida fica salva em cfg.pnOrd (sincroniza).
-const PN_BOXES=[['foco','Foco até a prova (CBR)',()=>vFoco()],['resumo','Visão geral',()=>vResumo()],['calendario','Calendário de estudo',()=>vCalendario()],['cobertura','Cobertura do banco',()=>vCobertura()],['evolucao','Evolução do acerto',()=>vEvolucao()],['fila','Fila de revisão',()=>vFila()],['reforcar','Temas para reforçar',()=>vReforcar()],['confianca','Calibração da confiança',()=>vConfianca()],['ritmo','Ritmo e tempo',()=>vRitmo()],['dificuldade','Desempenho por dificuldade',()=>vDificuldade()],['area','Desempenho por área',()=>vAreaCard()],['marcos','Marcos',()=>vMarcos()],['incidencia','Incidência no banco',()=>vIncidencia()]];
+const PN_BOXES=[['foco','Foco: o que estudar primeiro',()=>vFoco()],['resumo','Visão geral',()=>vResumo()],['calendario','Calendário de estudo',()=>vCalendario()],['cobertura','Cobertura do banco',()=>vCobertura()],['evolucao','Evolução do acerto',()=>vEvolucao()],['fila','Fila de revisão',()=>vFila()],['reforcar','Temas para reforçar',()=>vReforcar()],['confianca','Calibração da confiança',()=>vConfianca()],['ritmo','Ritmo e tempo',()=>vRitmo()],['dificuldade','Desempenho por dificuldade',()=>Q.some(q=>q._d)?vDificuldade():''],['area','Desempenho por área',()=>vAreaCard()],['marcos','Marcos',()=>vMarcos()],['incidencia','Incidência no banco',()=>vIncidencia()]];
 const pnOrdem=()=>{const ids=PN_BOXES.map(b=>b[0]),sv=(cfg.pnOrd||[]).filter(i=>ids.includes(i));return (r=>sv.includes('foco')?r:['foco',...r.filter(i=>i!=='foco')])([...sv,...ids.filter(i=>!sv.includes(i))])};
 function pnMove(id,d){
   const ord=pnOrdem(),vis=ord.filter(i=>PN_BOXES.find(b=>b[0]===i)[2]()),k=vis.indexOf(id),n=vis[k+d];if(!n)return;
@@ -9815,7 +9816,7 @@ function prAvisoBloco(){return ''}
 function prProvaBloco(){return ''}
 function prDadosBloco(){return ''}
 function prTagsBloco(){return ''}
-function vFoco(){return ''}
+// vFoco (card "Foco" do Painel) está em pato-painel.js
 
 const PATO_AREAS_SUG = [
   'Patologia Geral', 'Ginecopatologia', 'Mama', 'Gastrointestinal',
@@ -10291,7 +10292,29 @@ if (typeof document !== 'undefined') {
 // mostra o mapa, os filtros e o estudo em andamento (só o último bloco; os outros ficam num recolhível).
 // Adaptada da aba Estudar do Radio: aqui a Grande área é o campo "ar" da questão (texto livre do Pato); tema e subtema vêm de "cl"
 // (se existir) ou das tags que não são de metadados. Questões sem área ficam em "Sem área" (nada some). Só conta questão com gabarito.
-let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',etapa:'',dif:'',status:'todas',ordem:'misto'},outros:new Set()};
+// 1.4.0: origem e ano da prova (SBP 2012...) NÃO são tema: saem da árvore (isMeta) e viram o filtro "Origem" (fonte + anos, chips).
+// A árvore usa o mesmo HTML/CSS do Radio (arvNos: .arv/.trw/.ck).
+let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',etapa:'',dif:'',status:'todas',ordem:'misto'},outros:new Set(),orig:{f:new Set(),a:new Set()},origL:{f:[],a:[]},q:''};
+// tags que só dizem de onde a questão veio (fonte, ano/prova, tipo de prova): nunca viram tema/subtema
+function ptTagOrigem(t){
+  const n=String(typeof norm==='function'?norm(t):t||'').trim().toLowerCase();
+  if(!n)return false;
+  return n==='sbp'||n==='pathology outlines'||n==='prova teorica'||n==='dissertativa'||n==='microscopia'||n==='macroscopia e necropsia'||n==='macroscopia'||/^[a-z]{1,3}\s*(19|20)\d\d$/.test(n)||/^(19|20)\d\d$/.test(n)||n.startsWith('mais de uma resposta aceita');
+}
+// origem da questão: {fonte:'SBP'|'Pathology Outlines'|...|'', ano:'2012'|''}; vem dos campos origem/ano do pato-dados, com as tags como reserva
+function ptOrigemDe(q){
+  const bruta=String((q&&q.origem)||'').trim(),o=bruta.toLowerCase(),tgs=((q&&q.tags)||[]).map(t=>String(t).trim().toLowerCase());
+  let fonte='';
+  if(/^sbp(\b|$)/.test(o)||tgs.includes('sbp')||/^sbp-/.test(String((q&&q.id)||'')))fonte='SBP';
+  else if(bruta&&!/^(extensao|manual|app|pato)$/.test(o))fonte=bruta.replace(/\s+[—–-]\s+.*$/,'').trim();
+  else if(tgs.includes('pathology outlines'))fonte='Pathology Outlines';
+  let ano=q&&q.ano!=null&&/^(19|20)\d\d$/.test(String(q.ano).trim())?String(q.ano).trim():'';
+  if(!ano){const t=((q&&q.tags)||[]).map(x=>String(x).trim()).find(x=>/^[A-Za-z]{1,3}\s*(19|20)\d\d$/.test(x)||/^(19|20)\d\d$/.test(x));if(t)ano=t.match(/(19|20)\d\d/)[0]}
+  return {fonte,ano};
+}
+const ptOrigemTxt=q=>{const o=ptOrigemDe(q);return [o.fonte,o.ano].filter(Boolean).join(' ')};
+// cabeçalho do quiz: "· SBP 2012" (sem origem conhecida, nada)
+const ptCabQ=(q,fb)=>{const t=tituloQ(q,fb);return t?`<span class="mut">·</span><b class="qtitle">${t}</b>`:''};
 function ptEsCaminho(q){
   const area=(q.ar&&String(q.ar).trim())||'Sem área',ar0=norm(area);
   const base=Array.isArray(q.cl)&&q.cl.length?q.cl:(q.tags||[]).filter(t=>t&&!isMeta(t));
@@ -10316,12 +10339,19 @@ function ptEsArvore(itens){
   const fecha=o=>({...o,filhos:[...o.filhos.values()].map(fecha).sort(ord)});
   return {areas:[...raiz.values()].map(fecha).sort(ord)};
 }
+// filtro Origem: qualquer fonte marcada E qualquer ano marcado (grupo vazio = sem restrição)
+function ptOrigemOk(q,orig=ptEs.orig){
+  if(!orig.f.size&&!orig.a.size)return true;
+  const o=ptOrigemDe(q);
+  return (!orig.f.size||orig.f.has(o.fonte))&&(!orig.a.size||orig.a.has(o.ano));
+}
 // filtros Área/Etapa/Dificuldade/Status (mesma regra do Estudar do Radio); a área é o campo "ar" do Pato
 function ptEsOk(q,ult,now){
   const f=ptEs.f,u=ult[q.id];
   if(f.area&&ptEsCaminho(q)[0]!==f.area)return false;
   if(f.etapa&&etapaDe(q)!==f.etapa)return false;
   if(f.dif&&q._d!==f.dif)return false;
+  if(!ptOrigemOk(q))return false;
   if(f.status==='novas')return !u;
   if(f.status==='erradas')return !!u&&!u.ok;
   if(f.status==='duvida')return !!u&&u.conf!=='certeza';
@@ -10333,14 +10363,41 @@ function ptEsItens(){
   const st={};(log||[]).forEach(l=>{const s=st[l.q]??={resp:0,ok:0};s.resp++;if(l.ok)s.ok++});
   return ptEsFiltradas().map(q=>({id:q.id,caminho:ptEsCaminho(q),resp:st[q.id]?.resp||0,ok:st[q.id]?.ok||0}));
 }
-function ptEsNoHtml(o,d){
-  const i=ptEs.nos.push(o)-1,sel=o.ids.filter(id=>ptEs.sel.has(id)).length,st=!sel?'false':sel===o.ids.length?'true':'mixed',tem=o.filhos.length>0,ab=tem&&ptEs.abertos.has(o.k);
-  const ac=o.resp?Math.round(o.ok/o.resp*100):null;
-  return `<div class="fc-no d${d}"><button type="button" class="fc-no-ck ${st==='true'?'on':st==='mixed'?'mx':''}" role="checkbox" aria-checked="${st}" aria-label="Selecionar ${esc(o.label)}" onclick="ptEsSel(${i})"></button><button type="button" class="fc-no-nm" ${tem?`aria-expanded="${ab}" `:''}onclick="${tem?`ptEsAbre(${i})`:`ptEsSel(${i})`}"><i class="fc-no-ch" aria-hidden="true">${tem?'▸':''}</i><span>${esc(o.label)}</span></button><span class="fc-no-ct"><b>${o.n}</b>${ac==null?' <em class="fc-nv">nova</em>':` <em class="${ac>=70?'fc-ok':ac>=60?'fc-nv':'fc-v'}">${ac}%</em>`}</span></div>${ab?`<div class="fc-no-fil">${o.filhos.map(f=>ptEsNoHtml(f,d+1)).join('')}</div>`:''}`;
+// árvore no mesmo HTML/CSS do Radio (arvNos: grande área em faixa, tema em cartão, subtema em linha, círculo de seleção, contagem à direita)
+function ptEsArvoreHtml(arv){
+  ptEs.nos=[];
+  const mapa=new Map(),reg=o=>{mapa.set(o.k,o);o.filhos.forEach(reg)};arv.areas.forEach(reg);
+  const est=k=>{const o=mapa.get(k),s=o.ids.filter(id=>ptEs.sel.has(id)).length;return !s?'':s===o.ids.length?'on':'part'};
+  const ct=o=>{const ac=o.resp?Math.round(o.ok/o.resp*100):null;return `${o.n}${ac==null?' <em class="fc-nv">nova</em>':` <em class="${ac>=70?'fc-ok':ac>=60?'fc-nv':'fc-v'}">${ac}%</em>`}`};
+  const html=arvNos(arv.areas,{qn:norm(ptEs.q||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>ptEs.abertos.has(o.k),key:o=>o.k,
+    arg:k=>{ptEs.nos.push(mapa.get(k));return ptEs.nos.length-1},
+    tglJs:(i,leaf)=>leaf?`ptEsSel(${i})`:`ptEsAbre(${i})`,selJs:i=>`ptEsSel(${i})`,est});
+  return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas das questões">${html||'<p class="mut">Nada neste filtro.</p>'}</div>`;
 }
 function ptEsSel(i){const o=ptEs.nos[i];if(!o)return;const todos=o.ids.every(id=>ptEs.sel.has(id));o.ids.forEach(id=>todos?ptEs.sel.delete(id):ptEs.sel.add(id));render()}
 function ptEsAbre(i){const o=ptEs.nos[i];if(!o)return;ptEs.abertos.has(o.k)?ptEs.abertos.delete(o.k):ptEs.abertos.add(o.k);render()}
 function ptEsFiltro(c,v){ptEs.f[c]=v;render()}
+// chips de Origem: fontes (SBP primeiro) e anos (mais recente primeiro; só os das fontes marcadas); contagens sobre todas as questões com gabarito
+function ptEsOrigemDados(todas){
+  const F=new Map(),A=new Map();
+  todas.forEach(q=>{const o=ptOrigemDe(q);if(o.fonte)F.set(o.fonte,(F.get(o.fonte)||0)+1);if(o.ano&&(!ptEs.orig.f.size||ptEs.orig.f.has(o.fonte)))A.set(o.ano,(A.get(o.ano)||0)+1)});
+  ptEs.orig.f.forEach(v=>{if(!F.has(v))F.set(v,0)});ptEs.orig.a.forEach(v=>{if(!A.has(v))A.set(v,0)});
+  const fontes=[...F].sort((a,b)=>(a[0]==='SBP'?-1:b[0]==='SBP'?1:0)||a[0].localeCompare(b[0],'pt')),anos=[...A].sort((a,b)=>b[0].localeCompare(a[0]));
+  return {fontes,anos};
+}
+function ptEsOrig(c,i){const v=ptEs.origL[c][i];if(v==null)return;const s=ptEs.orig[c];s.has(v)?s.delete(v):s.add(v);ptEs.sel.clear();render()}
+function ptEsOrigLimpa(){ptEs.orig.f.clear();ptEs.orig.a.clear();ptEs.sel.clear();render()}
+function ptEsOrigemHtml(todas){
+  const {fontes,anos}=ptEsOrigemDados(todas);
+  ptEs.origL={f:fontes.map(x=>x[0]),a:anos.map(x=>x[0])};
+  if(!fontes.length&&!anos.length)return '';
+  const chip=(c,i,v,n,on)=>`<button type="button" class="tag ${on?'on':''}" style="cursor:pointer" aria-pressed="${on}" onclick="ptEsOrig('${c}',${i})">${esc(v)} <small>${n}</small></button>`;
+  const nOr=ptEs.orig.f.size+ptEs.orig.a.size;
+  return `<div class="pt-orig"><div class="fc-arv-cab"><h3>Origem</h3>${nOr?`<button type="button" class="b s fc-limpa" onclick="ptEsOrigLimpa()">Limpar (${nOr})</button>`:''}</div>
+  ${fontes.length?`<div class="dimg"><div class="kick">Fonte</div>${fontes.map(([v,n],i)=>chip('f',i,v,n,ptEs.orig.f.has(v))).join('')}</div>`:''}
+  ${anos.length?`<div class="dimg"><div class="kick">Ano</div>${anos.map(([v,n],i)=>chip('a',i,v,n,ptEs.orig.a.has(v))).join('')}</div>`:''}
+  <p class="mut fc-arv-res">Combina com os temas marcados: qualquer fonte e qualquer ano marcados; sem marcar nada, vale tudo.</p></div>`;
+}
 function ptEsComeca(){
   const ok=new Set(ptEsFiltradas().map(q=>q.id));
   const ids=[...(ptEs.sel.size?[...ptEs.sel].filter(id=>ok.has(id)):ok)];
@@ -10354,7 +10411,6 @@ function ptEsSelect(rot,campo,opcoes){
 function vEstudarPt(){
   const todas=(Q||[]).filter(q=>q.gab),itens=ptEsItens(),arv=ptEsArvore(itens),tot=itens.length,resp=itens.reduce((a,x)=>a+x.resp,0),ok=itens.reduce((a,x)=>a+x.ok,0);
   const nSel=ptEs.sel.size;
-  ptEs.nos=[];
   const banner=ptBannerEst();
   // gestão (cadastrar/editar/excluir/lista) vem do pato-cadastro.js; recolhida quando já há questões para estudar
   const gestao=typeof vQuestoes==='function'?vQuestoes():'';
@@ -10372,10 +10428,58 @@ function vEstudarPt(){
   <div class="fc-cab"><div class="fc-cab-t"><b>${tot}</b> questões no filtro${resp?` · acerto <b>${Math.round(ok/resp*100)}%</b> em ${resp} respostas`:''}</div><button type="button" class="b fc-cab-bt" ${tot?'':'disabled'} onclick="ptEsComeca()">Começar${nSel?` (${Math.min(nSel,+ptEs.n||20)} de ${nSel})`:''}</button></div>
   <div class="row">${filtros}</div>
   <div class="fc-arv-cab"><h3>Temas e subtemas</h3>${nSel?`<button type="button" class="b s fc-limpa" onclick="ptEs.sel.clear();render()">Limpar (${nSel})</button>`:''}</div>
-  <div class="fc-arv" role="tree" aria-label="Temas das questões">${arv.areas.map(a=>ptEsNoHtml(a,0)).join('')||'<p class="mut">Nada neste filtro.</p>'}</div>
-  <p class="mut fc-arv-res">Marque áreas, temas ou subtemas (a caixa marca todos os de dentro) e toque em Começar; sem marcar nada, sorteia de todo o filtro. O número ao lado é a quantidade de questões; a porcentagem, o seu acerto.</p>
+  <div class="row fc-arv-bus"><input id="pt_tq" type="search" placeholder="Buscar tema (ex.: mama, linfoma)" aria-label="Buscar tema" value="${esc(ptEs.q||'')}" onchange="ptEs.q=this.value;render()"></div>
+  ${ptEsArvoreHtml(arv)}
+  <p class="mut fc-arv-res">Marque áreas, temas ou subtemas (o círculo marca todos os de dentro) e toque em Começar; sem marcar nada, sorteia de todo o filtro. O número ao lado é a quantidade de questões; a porcentagem, o seu acerto.</p>
+  ${ptEsOrigemHtml(todas)}
   <div class="row"><button type="button" class="b s" onclick="ptQAbreModal()">+ Nova questão</button></div></div>
   <details class="pt-outros pt-gestao"${ptEs.gestao?' open':''} ontoggle="ptEs.gestao=this.open"><summary class="b s">Gerenciar questões (cadastrar, editar, excluir)</summary>${gestao}</details>`;
+}
+
+
+// ===== Pato 1.4.0: aba Painel (mesmo painel do Radio, adaptado à patologia) =====
+// As "áreas" do Painel são o campo "ar" da questão (texto livre do Pato): cada valor vira uma área registrada na hora (AREAS/AREA_BY do artefato),
+// com id estável derivado do nome (prefixo "a-"). As áreas fixas da radiologia continuam no artefato mas só aparecem se uma questão sem "ar" casar com elas. Sem data de prova do CBR: o Foco não fala em dias.
+const ptAreaId=s=>'a-'+String(typeof norm==='function'?norm(s):s).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+function ptAreaRegistra(ar){
+  const nome=String(ar||'').trim();if(!nome)return 'sem';
+  if(AREA_BY[nome])return nome;   // id já conhecido (compatível com o Radio)
+  const id=ptAreaId(nome);
+  if(!AREA_BY[id]){const a={id,nome,_n:nome,kw:[]};AREAS.push(a);AREA_BY[id]=a;try{aplicaNomes()}catch(e){}}
+  return id;
+}
+// Foco: o que estudar primeiro. Agrupa por área > tema (cl[0], quando houver) e ordena por
+// incidência no banco × erro (suavizado) × fração ainda não vista. Função pura (testada em teste/pato-origem.test.js).
+function ptFocoCalc(qs,logs){
+  const U={};(logs||[]).forEach(l=>{const x=U[l.q]??={n:0,ok:0};x.n++;if(l.ok)x.ok++});
+  const com=(qs||[]).filter(q=>q&&q.gab),tot=com.length||1,G=new Map();
+  com.forEach(q=>{
+    const a=q._a||'sem',t=(Array.isArray(q.cl)&&q.cl[0])||'',k=a+'|'+t;
+    let g=G.get(k);if(!g){g={k,a,t,ids:[],n:0,feitas:0,resp:0,ok:0};G.set(k,g)}
+    g.ids.push(q.id);g.n++;const u=U[q.id];if(u){g.feitas++;g.resp+=u.n;g.ok+=u.ok}
+  });
+  return [...G.values()].filter(g=>g.a!=='sem'||g.t).map(g=>{
+    const erro=g.resp?1-(g.ok+1)/(g.resp+2):.5,restam=g.n-g.feitas,incid=g.n/tot;
+    return {...g,acerto:g.resp?g.ok/g.resp:null,restam,incid,prio:incid*(.2+erro)*(.5+.5*restam/g.n)};
+  }).sort((x,y)=>y.prio-x.prio||y.n-x.n);
+}
+let ptFocoTop=[];
+function ptFocoNome(g){const a=(AREA_BY[g.a]&&AREA_BY[g.a].nome)||g.a;return g.t&&norm(g.t)!==norm(a)?`${a} › ${g.t}`:a}
+// treinar um grupo: inéditas e erradas primeiro; se não sobrar nada, o grupo todo
+function ptFocoTreina(i){
+  const g=ptFocoTop[i];if(!g)return;
+  const ult={};(log||[]).forEach(l=>{ult[l.q]=l});
+  let ids=g.ids.filter(id=>!ult[id]||!ult[id].ok);if(!ids.length)ids=g.ids.slice();
+  iniciar(embaralha(ids).slice(0,cfg.diario||20),'estudo');
+}
+function vFoco(){
+  const G=ptFocoCalc(Q,log);ptFocoTop=G.slice(0,6);
+  if(!ptFocoTop.length)return '';
+  const resp=log.length,ok=log.filter(l=>l.ok).length,vis=new Set(log.map(l=>l.q)).size,tot=Q.filter(q=>q.gab).length;
+  const linhas=ptFocoTop.map((g,i)=>`<tr><td>${i+1}</td><td style="min-width:150px"><b>${esc(ptFocoNome(g))}</b></td><td>${g.n}</td><td>${g.feitas}/${g.n}</td><td>${g.acerto==null?'—':Math.round(g.acerto*100)+'%'}</td><td>${g.restam}</td><td style="text-align:right"><button type="button" class="b s" style="padding:4px 10px" onclick="ptFocoTreina(${i})">Treinar</button></td></tr>`).join('');
+  return `<div class="card"><h2>Foco: o que estudar primeiro</h2>
+  <p class="mut">Você viu <b style="color:var(--tx)">${vis}</b> de ${tot} questões${resp?` · acerto geral <b style="color:var(--tx)">${Math.round(ok/resp*100)}%</b> em ${resp} respostas`:''}. A ordem combina quanto o tema aparece no banco, o seu erro e o que ainda não foi visto.</p>
+  <div class="tw"><table><tr><th>#</th><th>Área › Tema</th><th>Questões</th><th>Feitas</th><th>Acerto</th><th>Restam</th><th></th></tr>${linhas}</table></div></div>`;
 }
 
 
@@ -10504,6 +10608,34 @@ function lyTemaCor(){
 lyTemaCor();
 new MutationObserver(lyTemaCor).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',lyTemaCor);
+// 1.4.0 (do Radio 1.84.0): celular (<=600px) — a barra inferior mostra Notas, Tarefas, Flashcards e Questoes; o resto (Painel) vai em "Mais". Os botoes sao os MESMOS do #nav
+// (so ganham a classe nav-extra); o painel do "Mais" copia o onclick de cada um. No computador todas as abas ficam na fileira (sem "Mais").
+(function(){
+  if(typeof matchMedia!=='function'||typeof MutationObserver!=='function')return;
+  const n=document.getElementById('nav');if(!n)return;
+  const mq=matchMedia('(max-width:600px)'),PREF=['notas','tarefas','fc','questoes'],MAX=4;
+  const fecha=()=>{document.getElementById('nav_mais')?.remove();n.querySelector('.nav-mais')?.classList.remove('aberto')};
+  const abre=()=>{
+    if(document.getElementById('nav_mais')){fecha();return}
+    const s=document.createElement('div');s.id='nav_mais';s.setAttribute('role','menu');
+    n.querySelectorAll('button.nav-extra').forEach(b=>{const c=document.createElement('button');c.type='button';c.dataset.k=b.dataset.k;c.textContent=b.textContent;if(b.classList.contains('on'))c.className='on';c.setAttribute('onclick',b.getAttribute('onclick'));c.addEventListener('click',fecha);s.appendChild(c)});
+    document.body.appendChild(s);n.querySelector('.nav-mais')?.classList.add('aberto');
+  };
+  const mo=new MutationObserver(()=>ajusta());
+  function ajusta(){
+    mo.disconnect();fecha();
+    n.querySelectorAll('.nav-mais').forEach(x=>x.remove());
+    const bs=[...n.querySelectorAll('button[data-k]')],vis=new Set(bs.filter(b=>PREF.includes(b.dataset.k)));
+    bs.forEach(b=>{if(vis.size<MAX&&!vis.has(b))vis.add(b)});
+    bs.forEach(b=>b.classList.toggle('nav-extra',mq.matches&&bs.length>MAX&&!vis.has(b)));
+    if(bs.some(b=>b.classList.contains('nav-extra'))){const m=document.createElement('button');m.type='button';m.className='nav-mais'+(bs.some(b=>b.classList.contains('nav-extra')&&b.classList.contains('on'))?' on':'');m.setAttribute('aria-haspopup','true');m.textContent='Mais';m.onclick=abre;n.appendChild(m)}
+    mo.observe(n,{childList:true});
+  }
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#nav_mais,.nav-mais'))fecha()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')fecha()});
+  mq.addEventListener?.('change',ajusta);
+  ajusta();
+})();
 render();
 
 /* 1.2.0 (item 20): entrada suave (fade + deslize curto ~180 ms) ao trocar de aba; respeita prefers-reduced-motion */

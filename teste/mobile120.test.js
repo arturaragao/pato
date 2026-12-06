@@ -99,6 +99,6 @@ test('aba Estudar do Pato: árvore Área > Tema > Subtema com nº de questões e
 });
 
 test('Questões é a tela do Estudar (aba Estudar saiu da navegação)', () => {
-  assert.match(app, /const TABS=\[\['notas','Notas'\],\['tarefas','Tarefas'\],\['fc','Flashcards'\],\['questoes','Questões'\]\];/);
+  assert.match(app, /const TABS=\[\['notas','Notas'\],\['tarefas','Tarefas'\],\['fc','Flashcards'\],\['questoes','Questões'\],\['painel','Painel'\]\];/);
   assert.match(app, /questoes:vEstudarPt,/);
 });

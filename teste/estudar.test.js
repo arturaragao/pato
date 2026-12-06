@@ -16,6 +16,8 @@ function estudar(metodos){
     let over={},cfg={nomes:{}},Q=[],log=[],srs={};const difDe=()=> 'm';`,c);
   vm.runInContext(trecho(app,'// ===== áreas do edital','// ===== dificuldade'),c);
   vm.runInContext(trecho(app,'function aplicaNomes(){','aplicaNomes();'),c);
+  vm.runInContext(trecho(app,'function ptTagOrigem(','// origem da questão'),c);   // Pato 1.4.0: isMeta ignora origem/ano
+  vm.runInContext(trecho(app,'const ptAreaId=','// Foco: o que estudar primeiro'),c);   // Pato 1.4.0: areaDe registra a área do campo ar
   vm.runInContext(trecho(app,'function refQ(q){','// edições do usuário'),c);
   vm.runInContext(trecho(app,'let fl={','const clParse='),c);
   vm.runInContext(trecho(app,'function outrosFiltros(){','function vEstudar(){'),c);

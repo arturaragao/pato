@@ -2,7 +2,8 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "1.3.1"
+VERSAO = "1.4.0"
+# 1.4.0: aba Painel (estatísticas por área da patologia, foco, treinar por tema; celular em "Mais"); cabeçalho da questão só com origem e ano; origem/ano fora da árvore de temas + filtro Origem; árvore das Questões no visual do Radio
 # 1.3.1: questões dissertativas (SBP): Ver resposta esperada + Acertei/Errei; resposta entra na busca; n de questão pode ser texto ("3a")
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
 # 1.64.0: Preliminares fechados por padrão (lembra abertos); botão offline clean com check verde nítido e anel/barra %; aviso sem texto; flashcards HTML sanitizado/formatado + painel <= 90 px + imagens (caminhos/acentos/cache); 403/429 com espera e mensagem sem "sem conexão"
@@ -60,7 +61,7 @@ troca("b.textContent=t==='auto'?'Tema: auto':t==='claro'?'Tema: claro':'Tema: es
 troca("const posDe=q=>+q.id.slice(1);", "const posDe=q=>parseInt(q.n)||1e5;")
 # 1.3.1: n pode ser texto ("3a") e a questao dissertativa nao tem letra de gabarito
 troca("'Errou · gabarito '+q.gab", "'Errou'+(q.tipo==='dissertativa'?'':' · gabarito '+q.gab)")
-troca("Notion #${posDe(q)%1000}${q.n!=null?' · Q'+q.n+'/'+q.grupo:''}", "Notion #${q.n??'—'}")
+troca("<small class=\"qpos\" title=\"Posição da questão na página Questões do Notion\">Notion #${posDe(q)%1000}${q.n!=null?' · Q'+q.n+'/'+q.grupo:''}</small><b class=\"qtitle\">${tituloQ(q,fb)}</b>", "${ptCabQ(q,fb)}")
 # comentário do curso + do Claude em cada alternativa
 troca("${fb&&q.coment[l]?`<div class=\"mut md cm\" style=\"margin-top:6px\">${md(q.coment[l])}</div>`:''}", "${fb?comentAlt(q,l):''}")
 # ponto de ensino do curso antes do CCQ do Claude
@@ -135,7 +136,7 @@ fim = js.index("// ---- painel ----")
 js = js[:ini] + open(f"{R}/build/flashcards.js", encoding="utf8").read() + "\n\n" + js[fim:]
 
 # Painel: célula "Foco até a prova (CBR)" em primeiro (build/foco.js), mesmo com pnOrd salvo e sem respostas (1.35.0)
-troca("const PN_BOXES=[['resumo',", "const PN_BOXES=[['foco','Foco até a prova (CBR)',()=>vFoco()],['resumo',")
+troca("const PN_BOXES=[['resumo',", "const PN_BOXES=[['foco','Foco: o que estudar primeiro',()=>vFoco()],['resumo',")
 troca("return [...sv,...ids.filter(i=>!sv.includes(i))]};", "return (r=>sv.includes('foco')?r:['foco',...r.filter(i=>i!=='foco')])([...sv,...ids.filter(i=>!sv.includes(i))])};")
 
 # 1.35.1: área seg ganha nome mais amplo (bioestatística, informática e IA entram nela; o id continua seg)
@@ -154,7 +155,12 @@ troca("}catch(e){setSync('err')}\n}", "}catch(e){setSync('err',e);smSyncResolve(
 troca("qa:'a',smdel:'f'", "qa:'a',smdel:'f',smurg:'u'")
 troca("smdel:'Apagar a tarefa selecionada'", "smdel:'Apagar a tarefa selecionada',smurg:'U = urgente (tarefa selecionada)'")
 troca("sem:['smdel']", "sem:['smdel','smurg']")
-troca("const TABS=[['hoje','Hoje'],['estudar','Estudar'],['fc','Flashcards'],['painel','Painel'],['banco','Banco'],['config','Config']];", "const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões']];")
+troca("const TABS=[['hoje','Hoje'],['estudar','Estudar'],['fc','Flashcards'],['painel','Painel'],['banco','Banco'],['config','Config']];", "const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões'],['painel','Painel']];")
+# 1.4.0: Painel com as áreas da patologia (campo ar da questão), origem/ano fora dos temas, cabeçalho só com origem e ano (build/pato-painel.js)
+troca("if(ov) return ov; if(q.ar&&AREA_BY[q.ar]) return q.ar;", "if(ov&&AREA_BY[ov]) return ov; if(q.ar&&String(q.ar).trim()) return ptAreaRegistra(q.ar);")
+troca("const isMeta=t=>META.has(norm(t))||/^20\\d\\d$/.test(t);", "const isMeta=t=>META.has(norm(t))||/^20\\d\\d$/.test(t)||ptTagOrigem(t);")
+troca("return esc(['CBR',au?'Autoral':'',et,ano].filter(Boolean).join(' ')+(comArea?' - '+AREA_BY[q._a].nome:''));", "return esc(ptOrigemTxt(q)+(comArea?(ptOrigemTxt(q)?' - ':'')+AREA_BY[q._a].nome:''));")
+troca("['dificuldade','Desempenho por dificuldade',()=>vDificuldade()]", "['dificuldade','Desempenho por dificuldade',()=>Q.some(q=>q._d)?vDificuldade():'']")
 # 1.65.0: fila durável em IndexedDB antes de tentar enviar; confirmação só após sha novo; backoff 403/429
 troca("function persist(wk){\n  saveL('pato_log',all);saveL('pato_over',over);saveL('pato_cfg',cfg);saveL('pato_cards',cards);saveL('pato_fcs',fcs);saveL('pato_ia',ia);saveL('pato_pon',pon);if(typeof fcAv!=='undefined')saveL('pato_fcav',fcAv);\n  if(wk&&wk!=='_est')dirty.add(wk);\n  if(!wk||wk==='_est'){estU=Date.now();saveL('pato_u',estU)}\n  estDirty=true;saveL('pato_reset',resetAt);\n  clearTimeout(flushT);flushT=setTimeout(flush,700);\n}",
       "function persist(wk){\n  saveL('pato_log',all);saveL('pato_over',over);saveL('pato_cfg',cfg);saveL('pato_cards',cards);saveL('pato_fcs',fcs);saveL('pato_ia',ia);saveL('pato_pon',pon);if(typeof fcAv!=='undefined')saveL('pato_fcav',fcAv);\n  if(wk&&wk!=='_est')dirty.add(wk);\n  const mudouEst=!wk||wk==='_est'||(typeof RadioFila!=='undefined'&&RadioFila.estadoMudou(over,cfg,resetAt));\n  if(mudouEst){estU=Date.now();saveL('pato_u',estU);estDirty=true;}\n  saveL('pato_reset',resetAt);\n  if(typeof RadioFila!=='undefined')RadioFila.persisteProgresso(wk);\n  clearTimeout(flushT);flushT=setTimeout(flush,700);\n}")
@@ -191,7 +197,7 @@ troca("$('#app').innerHTML=f();", "document.getElementById('cfg_btn')?.classList
 # atalhos do zoom configuráveis (Config > Atalhos)
 troca("if(e.key==='Escape')zClose();else if(e.key==='ArrowRight')zStep(1);else if(e.key==='ArrowLeft')zStep(-1);else if(e.key==='+'||e.key==='=')zScale(1.4);else if(e.key==='-')zScale(1/1.4);else if(e.key==='0')zFit();return}",
       "if(e.key==='Escape')zClose();else if(keyIs(e,'znext'))zStep(1);else if(keyIs(e,'zprev'))zStep(-1);else if(keyIs(e,'zin')||(KEY('zin')==='+'&&e.key==='='))zScale(1.4);else if(keyIs(e,'zout'))zScale(1/1.4);else if(keyIs(e,'zfit'))zFit();return}")
-js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-estudar.js", encoding="utf8").read()
+js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-estudar.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-painel.js", encoding="utf8").read()
 # reordenar cartões arrastando (22/10/2026): botões de restaurar em Config + arrastar/segurar (build/layout.js)
 troca("${layoutUI()}${pesosUI()}", "${layoutUI()}${ordemUI()}${pesosUI()}")
 js = js + "\n\n" + open(f"{R}/build/layout.js", encoding="utf8").read()
