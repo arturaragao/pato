@@ -1457,6 +1457,7 @@ async function ntSincroniza(){
   }catch(e){NT.erro=e.message}
 }
 async function ntMonta(){
+  if(typeof qTelaPend==='function'&&qTelaPend())return;   // reabrindo em outra aba: não puxa de volta para Notas (build/questoes.js)
   const raiz=document.getElementById('nt_raiz');if(!raiz||!SM.d)return;
   ntTituloAuto(document.getElementById('nt_titulo'));
   const h=document.querySelector('header');if(h)raiz.closest('.nt')?.style.setProperty('--nt-top',Math.round(h.getBoundingClientRect().height)+'px');

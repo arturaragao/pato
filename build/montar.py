@@ -1,8 +1,8 @@
-"""Monta o app a partir do código do artefato Banco CBR (fonte/), aplicando as trocas do app.
+﻿"""Monta o app a partir do código do artefato Banco CBR (fonte/), aplicando as trocas do app.
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "1.5.4"
+VERSAO = "1.5.5"
 # 1.4.0: aba Painel (estatísticas por área da patologia, foco, treinar por tema; celular em "Mais"); cabeçalho da questão só com origem e ano; origem/ano fora da árvore de temas + filtro Origem; árvore das Questões no visual do Radio
 # 1.3.1: questões dissertativas (SBP): Ver resposta esperada + Acertei/Errei; resposta entra na busca; n de questão pode ser texto ("3a")
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
@@ -203,6 +203,11 @@ troca("$('#app').innerHTML=f();", "document.getElementById('cfg_btn')?.classList
 troca("if(e.key==='Escape')zClose();else if(e.key==='ArrowRight')zStep(1);else if(e.key==='ArrowLeft')zStep(-1);else if(e.key==='+'||e.key==='=')zScale(1.4);else if(e.key==='-')zScale(1/1.4);else if(e.key==='0')zFit();return}",
       "if(e.key==='Escape')zClose();else if(keyIs(e,'znext'))zStep(1);else if(keyIs(e,'zprev'))zStep(-1);else if(keyIs(e,'zin')||(KEY('zin')==='+'&&e.key==='='))zScale(1.4);else if(keyIs(e,'zout'))zScale(1/1.4);else if(keyIs(e,'zfit'))zFit();return}")
 js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-estudar.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-painel.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/cascata.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-paineis.js", encoding="utf8").read()
+# 06/12/2026: tela da questão respondida — legendasResp só depois de responder, créditos no fim, "Criar flashcard" na fileira de Próxima/Editar
+troca("const imgs=galeria(q,'q',fb);", "const imgs=galeria(q,'q',(q.legendasResp||[]).length?true:qRevelou(q),qRevelou(q));")
+troca("<button class=\"b s\" onclick=\"fcNovo('${q.id}')\">Criar flashcard</button></div>${fcEd&&fcEd.q===q.id?fcEdForm():''}</div>", "</div></div>")
+troca("<div class=\"imgs\">${imgsC}</div>\n   <div class=\"row\"><button class=\"b\" onclick=\"proxima()\">${last?'Finalizar':'Próxima ('+keyLab('next')+')'}</button><button class=\"b s\" onclick=\"editar()\">Editar resposta (${keyLab('edit')})</button></div></div>`:''}",
+      "<div class=\"imgs\">${imgsC}</div>${creditosBloco(q)}\n   <div class=\"row\"><button class=\"b\" onclick=\"proxima()\">${last?'Finalizar':'Próxima ('+keyLab('next')+')'}</button><button class=\"b s\" onclick=\"editar()\">Editar resposta (${keyLab('edit')})</button><button class=\"b s\" onclick=\"fcNovo('${q.id}')\">Criar flashcard</button></div>${fcEd&&fcEd.q===q.id?fcEdForm():''}</div>`:''}")
 # reordenar cartões arrastando (22/10/2026): botões de restaurar em Config + arrastar/segurar (build/layout.js)
 troca("${layoutUI()}${pesosUI()}", "${layoutUI()}${ordemUI()}${pesosUI()}")
 js = js + "\n\n" + open(f"{R}/build/layout.js", encoding="utf8").read()

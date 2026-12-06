@@ -1,4 +1,4 @@
-﻿/* aba QuestÃµes: seletor de bloco, imagem selecionada pelo teclado, atalhos no rodapÃ© (22/10/2026) */
+/* aba QuestÃµes: seletor de bloco, imagem selecionada pelo teclado, atalhos no rodapÃ© (22/10/2026) */
 .qblocos{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:.85rem}
 .qblocos select{flex:1;min-width:0;max-width:420px;padding:5px 8px}
 .gal.gsel .galm{outline:3px solid var(--pri);outline-offset:2px}
@@ -11,3 +11,21 @@
 
 /* 1.3.0: blocos em andamento recolhidos (so o ultimo fica visivel) */
 .pt-outros{margin:8px 0}.pt-outros>summary{display:inline-block;cursor:pointer;list-style:none}.pt-outros>summary::-webkit-details-marker{display:none}
+
+/* 06/12/2026: tela da questão respondida — alternativas neutras, correta em negrito, imagens centradas sem faixas, células do comentário (modelo: verso do flashcard) */
+.alt:not(.ok):not(.bad){background:transparent}
+.alt.ok .at{font-weight:700}
+.imgs{justify-content:center}
+.gal{margin-left:auto;margin-right:auto}
+.gal .galm{background:transparent;border-color:transparent;min-height:0}
+.gal .gall{text-align:center}
+.gal .gresp{font-size:.95rem;color:var(--tx);margin-top:4px;text-align:center}
+.qcels{margin-top:12px}
+.qcel{margin:8px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--tx) 2.5%,transparent);border:1px solid color-mix(in srgb,var(--bd) 70%,transparent);font-size:.95rem;line-height:1.5}
+.qcel-t{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-bottom:3px}
+.qcel .md ul,.qcel .md ol{list-style:revert;margin:3px 0 4px;padding-left:20px}
+.qcel .md ul{list-style-type:disc}
+.qcel .md li{margin:2px 0}
+mark.hl{background:rgba(255,213,0,.32);color:inherit;padding:0 2px;border-radius:3px}
+.qcred{margin-top:10px;font-size:.72rem;line-height:1.4;color:var(--mut)}
+.ia .row:empty{display:none}

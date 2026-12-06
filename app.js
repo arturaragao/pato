@@ -1,4 +1,4 @@
-// Banco CBR app 1.5.4 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.5.5 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -4240,6 +4240,7 @@ async function ntSincroniza(){
   }catch(e){NT.erro=e.message}
 }
 async function ntMonta(){
+  if(typeof qTelaPend==='function'&&qTelaPend())return;   // reabrindo em outra aba: não puxa de volta para Notas (build/questoes.js)
   const raiz=document.getElementById('nt_raiz');if(!raiz||!SM.d)return;
   ntTituloAuto(document.getElementById('nt_titulo'));
   const h=document.querySelector('header');if(h)raiz.closest('.nt')?.style.setProperty('--nt-top',Math.round(h.getBoundingClientRect().height)+'px');
@@ -7737,7 +7738,7 @@ function pontoBloco(q){
 }
 function iaBloco(q){const t=ia[q.id],P=t?iaParse(t):null;
   return `<div class="ia">${t?`${P.ccq?`<div class="ccq"><div class="ccqh">${KEYSVG} CCQ · Conceito-chave</div><div class="ccqt">${md(P.ccq)}</div></div>`:''}${P.rest.trim()?`<div class="iab md">${mdlite(P.rest)}</div>`:''}`:''}
-  <div class="row">${P&&P.fl?`<button class="b s" onclick="iaFlash('${q.id}')">Criar flashcard do CCQ</button>`:''}<button class="b s" onclick="fcNovo('${q.id}')">Criar flashcard</button></div>${fcEd&&fcEd.q===q.id?fcEdForm():''}</div>`;
+  <div class="row">${P&&P.fl?`<button class="b s" onclick="iaFlash('${q.id}')">Criar flashcard do CCQ</button>`:''}</div></div>`;
 }
 let fcEd=null;
 const tagStr=q=>q.tags.filter(t=>!isMeta(t)).slice(0,4).join('; ');
@@ -7870,7 +7871,7 @@ function vQuiz(){
   if(sess.qEdit&&sess.qEdit===cur().id)return qEditForm(cur());
   const q=cur(),r=sess.resp[q.id],fb=!!r&&!sess.sim,sel=selAtual(),cut=sess.cut[q.id]||[];
   const alts=qAlternativas(q,{r,fb,sel,cut});
-  const imgs=galeria(q,'q',fb);
+  const imgs=galeria(q,'q',(q.legendasResp||[]).length?true:qRevelou(q),qRevelou(q));
   const imgsC=fb?galeria(q,'c'):'';
   const last=sess.i>=sess.ids.length-1;
   return `${sess.sim?`<div class="timer"><span id="tm"></span></div>`:''}
@@ -7880,8 +7881,8 @@ function vQuiz(){
   ${precisaConf()?`<div class="conf"><p class="mut">Quão seguro você está de ${sel})?</p><button class="b" onclick="responder('${sel}','certeza')">${keyLab('cert')} · Certeza</button><button class="b s" onclick="responder('${sel}','duvida')">${keyLab('duv')} · Dúvida</button><button class="b s" onclick="responder('${sel}','chute')">${keyLab('chu')} · Chute</button></div>`:''}
   ${sess.sim&&r&&!precisaConf()?`<p class="mut">Resposta registrada (${r.conf}). Para trocar, escolha outra alternativa.</p>`:''}
   ${fb?`<div style="margin-top:10px"><b style="color:var(--${r.ok?'ok':'bad'})">${r.ok?'Acertou':'Errou'+(q.tipo==='dissertativa'?'':' · gabarito '+q.gab)}</b> <span class="mut">(${r.conf})</span>
-   ${bannerResp(q,r)}${blocoFeedback(q,r,`${claudeMdBloco(q)}${cursoBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}<div class="imgs">${imgsC}</div>
-   <div class="row"><button class="b" onclick="proxima()">${last?'Finalizar':'Próxima ('+keyLab('next')+')'}</button><button class="b s" onclick="editar()">Editar resposta (${keyLab('edit')})</button></div></div>`:''}
+   ${bannerResp(q,r)}${blocoFeedback(q,r,`${claudeMdBloco(q)}${cursoBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}<div class="imgs">${imgsC}</div>${creditosBloco(q)}
+   <div class="row"><button class="b" onclick="proxima()">${last?'Finalizar':'Próxima ('+keyLab('next')+')'}</button><button class="b s" onclick="editar()">Editar resposta (${keyLab('edit')})</button><button class="b s" onclick="fcNovo('${q.id}')">Criar flashcard</button></div>${fcEd&&fcEd.q===q.id?fcEdForm():''}</div>`:''}
   </div><div class="row">${sess.modo==='estudo'&&!sess.sim?`<button class="b s" onclick="salvaEst();go('estudar')">Salvar e sair</button>`:''}<button class="b s" onclick="terminar()">Encerrar</button>${fb?`<select id="q_area" onchange="reclass('${q.id}',this.value)"><option value="">Corrigir área…</option>${AREAS.map(a=>`<option value="${a.id}">${a.nome}</option>`).join('')}</select>`:''}
 
   <button class="b s" onclick="qEdita('${q.id}')">✎ Editar questão</button></div></div>${painelNav()}</div>`;
@@ -9307,7 +9308,7 @@ function bCorpo(q){
     <div class="row">${qDificuldade(q)}<span class="mut">${r?'Feita · '+(r.ok?'acertou':'errou'):'Não feita'}</span></div>
     ${qEnunciado(q,imgs)}${alts}
     <p style="margin:8px 0"><b>${q.tipo==='dissertativa'?'Dissertativa':'Gabarito: '+(q.gab||'—')}</b>${prAcertoBloco(q)}${r?` · <span class="mut">sua última resposta: ${r.e||'?'} (${r.ok?'acertou':'errou'}, ${r.conf||''})</span>`:''}</p>
-    ${cursoBloco(q)}${claudeMdBloco(q)}${pontoDe(q)?`<div class="ponto md"><div class="kick">CCQ · Claude</div>${md(pontoDe(q))}</div>`:''}<div class="imgs">${imgsC}</div>
+    ${cursoBloco(q)}${claudeMdBloco(q)}${pontoDe(q)?`<div class="ponto md"><div class="kick">CCQ · Claude</div>${md(pontoDe(q))}</div>`:''}<div class="imgs">${imgsC}</div>${creditosBloco(q)}
     <div class="row" style="margin-top:8px"><span class="mut" style="font-size:.8rem">${q.chegou?'chegou em '+new Date(q.chegou).toLocaleDateString('pt-BR'):''}${q.origem==='extensao'?' pela extensão':''}</span></div>
   </div>`;
 }
@@ -9350,7 +9351,17 @@ function vBanco(){
 function claudeMdBloco(q){
   if(!q.claudeMd)return'';
   const P=iaParse(q.claudeMd);
-  return `<div class="ponto md pclaude"><div class="kick">Comentário</div>${md(P.rest)}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
+  return `<div class="qcels">${claudeMdCelulas(P.rest).map(c=>`<div class="qcel"><div class="qcel-t">${esc(c.t)}</div><div class="md">${md(c.b)}</div></div>`).join('')}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
+}
+function creditosBloco(q){return q.creditos?`<div class="qcred">${esc(q.creditos)}</div>`:''}
+// 06/12/2026: cada "## Rótulo" vira uma célula (rótulo pequeno em caixa alta, como o verso do flashcard); sem "##", uma célula "Comentário"
+function claudeMdCelulas(txt){
+  const C=[],pre=[];let at=null;
+  String(txt||'').replace(/\r/g,'').split('\n').forEach(l=>{const m=/^##\s+(.+?)\s*$/.exec(l);
+    if(m){at={t:m[1],b:[]};C.push(at)}else(at?at.b:pre).push(l)});
+  const L=C.map(c=>({t:c.t,b:c.b.join('\n').trim()})).filter(c=>c.b);
+  const p=pre.join('\n').trim();
+  return p?[{t:'Comentário',b:p},...L]:L;
 }
 function mdFlash(id){const q=QID[id],P=iaParse(q.claudeMd||'');if(!P.fl)return;const f=P.fl[0],v=P.fl[1];
   if(cards.some(c=>!c.x&&c.f===f&&c.v===v)){toast('Esse flashcard já existe.');return}
@@ -9372,18 +9383,19 @@ Ponto de ensino do curso: ${String(cur.ponto||'').slice(0,600)}`;
 }
 
 // ===== minivisualizador de imagens: uma por vez, miniaturas, setas; clique abre o zoom de sempre =====
-const gIdx={},gLeg={};
-function galLista(q,t){const L=(t==='c'?q.imgsCom:q.imgs)||[],G=(t==='c'?q.legendasCom:q.legendas)||[];return L.map((u,i)=>({u,leg:G[i]||''})).filter(x=>imgSrc(x.u))}
+const gIdx={},gLeg={},gResp={};
+function galLista(q,t){const L=(t==='c'?q.imgsCom:q.imgs)||[],G=(t==='c'?q.legendasCom:q.legendas)||[],R=t==='c'?[]:(q.legendasResp||[]);return L.map((u,i)=>({u,leg:G[i]||'',resp:R[i]||''})).filter(x=>imgSrc(x.u))}
 function galInner(q,t){
   const L=galLista(q,t),k=q.id+'_'+t;if(!L.length)return'';
   let i=gIdx[k]||0;if(i>=L.length)i=0;const x=L[i],n=L.length;
   return `<div class="galm">${n>1?`<button class="galb" aria-label="Imagem anterior" onclick="galVai('${q.id}','${t}',-1)">‹</button>`:''}
     <img src="${imgSrc(x.u)}" data-u="${x.u}" onclick="zoom('${x.u}')" alt="Imagem ${i+1} de ${n}" fetchpriority="high">
     ${n>1?`<button class="galb dir" aria-label="Próxima imagem" onclick="galVai('${q.id}','${t}',1)">›</button><span class="galn">${i+1}/${n}</span>`:''}</div>
-    ${x.leg&&gLeg[k]!==false?`<div class="gall md">${md(x.leg)}</div>`:''}
+    ${x.leg&&gLeg[k]!==false?`<div class="gall md">${md(x.leg)}</div>`:''}${x.resp&&gResp[k]!==false?`<div class="gall gresp md">${md(x.resp)}</div>`:''}
     ${n>1?`<div class="galt">${L.map((y,j)=>`<img src="${imgSrc(y.u)}" data-u="${y.u}" class="${j===i?'on':''}" onclick="galVai('${q.id}','${t}',0,${j})" alt="Miniatura ${j+1}">`).join('')}</div>`:''}`;
 }
-function galeria(q,t,leg=true){gLeg[q.id+'_'+t]=leg;const h=galInner(q,t);return h?`<div class="gal" id="gal_${q.id}_${t}">${h}</div>`:''}
+// resp: mostra legendasResp (descrição da imagem da frente) — no quiz só depois de responder
+function galeria(q,t,leg=true,resp=leg){gLeg[q.id+'_'+t]=leg;gResp[q.id+'_'+t]=resp;const h=galInner(q,t);return h?`<div class="gal" id="gal_${q.id}_${t}">${h}</div>`:''}
 function galVai(id,t,d,abs){const q=QID[id],n=galLista(q,t).length,k=id+'_'+t;
   gIdx[k]=abs!=null?abs:((gIdx[k]||0)+d+n)%n;
   document.querySelectorAll('#gal_'+CSS.escape(k)).forEach(el=>{const v=qGuarda(el);el.innerHTML=galInner(q,t);qReusa(el,v)})}
@@ -9733,7 +9745,7 @@ function qGuarda(root){const v={};root.querySelectorAll('img[data-u]').forEach(i
 function qReusa(root,v){root.querySelectorAll('img[data-u]').forEach(im=>{const o=(v[im.dataset.u]||[]).shift();if(!o)return;
   [...o.attributes].forEach(a=>{if(a.name!=='src'&&!im.hasAttribute(a.name))o.removeAttribute(a.name)});
   [...im.attributes].forEach(a=>{if(a.name!=='src')o.setAttribute(a.name,a.value)});im.replaceWith(o)})}
-function qPinta(html){const app=$('#app'),v=qGuarda(app);app.innerHTML=html;qReusa(app,v);qMarcaGal();qPreCarrega();if(tela==='notas'&&typeof ntMonta==='function')ntMonta();if(typeof smkPinta==='function')smkPinta()}
+function qPinta(html){const app=$('#app'),v=qGuarda(app);app.innerHTML=html;qReusa(app,v);qMarcaGal();qPreCarrega();if(tela==='notas'&&typeof ntMonta==='function'&&!qTelaPend())ntMonta();if(typeof smkPinta==='function')smkPinta()}
 // pré-carrega as imagens da questão atual e das 3 seguintes (ficam prontas na memória)
 const qPre=new Map();
 function qPreCarrega(){
@@ -9810,8 +9822,35 @@ function qDis(q,r,fb,leitura){
 }
 if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);
 
+// ===== 06/12/2026: tela da questão respondida =====
+// legendasResp (descrição da imagem da frente) só depois de responder; na dissertativa, depois de "Ver resposta esperada"
+function qRevelou(q){return !!sess&&((!!sess.resp[q.id]&&!sess.sim)||!!(sess.rv&&sess.rv[q.id]))}
+// ==texto== = grifo amarelo suave (<mark class="hl">); a lista "- " e o resto seguem o md() de sempre
+if(typeof md==='function')md=(f=>function(s){return f.call(this,s).replace(/==([^=\n][^\n]*?)==/g,'<mark class="hl">$1</mark>')})(md);
 
-// ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
+// ===== 06/12/2026: recarregar (F5, Ctrl+Shift+R, reabrir o PWA) volta para a aba onde estava, não para Notas =====
+// Guarda a aba atual a cada render; ao abrir, restaura. "quiz" reabre o bloco em andamento (estudo salvo ou revisão do dia) na próxima questão
+// a fazer, assim que as questões carregarem (espera até 20 s e desiste se a pessoa já foi para outra aba).
+const Q_TELA='pato_tela';
+function qTelaSalva(){if(!qTelaFeito)return;try{const t=tela==='fcstudy'?'fc':tela;if(t&&t!=='fim')localStorage.setItem(Q_TELA,t)}catch(e){}}
+// aba salva a restaurar (só as que o app sabe abrir); enquanto não restaura, o 1º render de Notas não monta o editor (ele puxaria de volta para Notas)
+var qTelaFeito=false;
+function qTelaLida(){try{const t=localStorage.getItem('pato_tela');return ['quiz','fc','painel','tarefas','questoes'].includes(t)?t:null}catch(e){return null}}
+function qTelaPend(){return !qTelaFeito&&!!qTelaLida()}
+function qTelaRestaura(t){
+  if(!t||t==='notas')return;
+  if(t!=='quiz'){go(t);return}
+  go('questoes');const alvo=tela;let n=0;
+  const iv=setInterval(()=>{
+    if(tela!==alvo||++n>80){clearInterval(iv);return}
+    if(Q.length&&qBlocos().length){clearInterval(iv);qAbre()}
+  },250);
+}
+{const ult=qTelaLida();
+  render=(f=>function(){const r=f.apply(this,arguments);qTelaSalva();return r})(render);
+  setTimeout(()=>{qTelaFeito=true;qTelaRestaura(ult)},0)}
+
+﻿// ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
 // Pato nao embute personalrad.js/foco.js: as telas de questao chamam estas funcoes (opcionais); sem elas o clique em Certeza/Duvida/Chute quebrava (ReferenceError em vQuiz).
 function prAvisoBloco(){return ''}
 function prProvaBloco(){return ''}
@@ -9939,7 +9978,7 @@ function ptQAtualizaEmMemoria(listaBruta) {
     ponto: (u.claude && u.claude.ponto) || '',
     tags: Array.isArray(u.tags) ? u.tags : [],
     imgs: (u.imgs || []).map((f) => (String(f).startsWith('gh:') ? f : 'gh:' + f)),
-    imgsCom: [],
+    imgsCom: (u.imgsCom || []).map((f) => (String(f).startsWith('gh:') ? f : 'gh:' + f)),
     acerto: null,
     ar: u.ar || 'Geral',
     cl: Array.isArray(u.cl) ? u.cl : [],
@@ -9948,6 +9987,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     pr_prova: {},
     legendas: u.legendas || [],
     legendasCom: u.legendasCom || [],
+    legendasResp: u.legendasResp || [],
+    creditos: u.creditos || '',
     curso: u.curso || null,
     claudeMd: u.claude_md_suspeito ? '' : (u.claudeMd || u.claude_md || ''),
   });

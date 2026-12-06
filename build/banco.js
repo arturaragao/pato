@@ -28,7 +28,7 @@ function bCorpo(q){
     <div class="row">${qDificuldade(q)}<span class="mut">${r?'Feita · '+(r.ok?'acertou':'errou'):'Não feita'}</span></div>
     ${qEnunciado(q,imgs)}${alts}
     <p style="margin:8px 0"><b>${q.tipo==='dissertativa'?'Dissertativa':'Gabarito: '+(q.gab||'—')}</b>${prAcertoBloco(q)}${r?` · <span class="mut">sua última resposta: ${r.e||'?'} (${r.ok?'acertou':'errou'}, ${r.conf||''})</span>`:''}</p>
-    ${cursoBloco(q)}${claudeMdBloco(q)}${pontoDe(q)?`<div class="ponto md"><div class="kick">CCQ · Claude</div>${md(pontoDe(q))}</div>`:''}<div class="imgs">${imgsC}</div>
+    ${cursoBloco(q)}${claudeMdBloco(q)}${pontoDe(q)?`<div class="ponto md"><div class="kick">CCQ · Claude</div>${md(pontoDe(q))}</div>`:''}<div class="imgs">${imgsC}</div>${creditosBloco(q)}
     <div class="row" style="margin-top:8px"><span class="mut" style="font-size:.8rem">${q.chegou?'chegou em '+new Date(q.chegou).toLocaleDateString('pt-BR'):''}${q.origem==='extensao'?' pela extensão':''}</span></div>
   </div>`;
 }
@@ -71,7 +71,17 @@ function vBanco(){
 function claudeMdBloco(q){
   if(!q.claudeMd)return'';
   const P=iaParse(q.claudeMd);
-  return `<div class="ponto md pclaude"><div class="kick">Comentário</div>${md(P.rest)}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
+  return `<div class="qcels">${claudeMdCelulas(P.rest).map(c=>`<div class="qcel"><div class="qcel-t">${esc(c.t)}</div><div class="md">${md(c.b)}</div></div>`).join('')}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
+}
+function creditosBloco(q){return q.creditos?`<div class="qcred">${esc(q.creditos)}</div>`:''}
+// 06/12/2026: cada "## Rótulo" vira uma célula (rótulo pequeno em caixa alta, como o verso do flashcard); sem "##", uma célula "Comentário"
+function claudeMdCelulas(txt){
+  const C=[],pre=[];let at=null;
+  String(txt||'').replace(/\r/g,'').split('\n').forEach(l=>{const m=/^##\s+(.+?)\s*$/.exec(l);
+    if(m){at={t:m[1],b:[]};C.push(at)}else(at?at.b:pre).push(l)});
+  const L=C.map(c=>({t:c.t,b:c.b.join('\n').trim()})).filter(c=>c.b);
+  const p=pre.join('\n').trim();
+  return p?[{t:'Comentário',b:p},...L]:L;
 }
 function mdFlash(id){const q=QID[id],P=iaParse(q.claudeMd||'');if(!P.fl)return;const f=P.fl[0],v=P.fl[1];
   if(cards.some(c=>!c.x&&c.f===f&&c.v===v)){toast('Esse flashcard já existe.');return}
@@ -93,18 +103,19 @@ Ponto de ensino do curso: ${String(cur.ponto||'').slice(0,600)}`;
 }
 
 // ===== minivisualizador de imagens: uma por vez, miniaturas, setas; clique abre o zoom de sempre =====
-const gIdx={},gLeg={};
-function galLista(q,t){const L=(t==='c'?q.imgsCom:q.imgs)||[],G=(t==='c'?q.legendasCom:q.legendas)||[];return L.map((u,i)=>({u,leg:G[i]||''})).filter(x=>imgSrc(x.u))}
+const gIdx={},gLeg={},gResp={};
+function galLista(q,t){const L=(t==='c'?q.imgsCom:q.imgs)||[],G=(t==='c'?q.legendasCom:q.legendas)||[],R=t==='c'?[]:(q.legendasResp||[]);return L.map((u,i)=>({u,leg:G[i]||'',resp:R[i]||''})).filter(x=>imgSrc(x.u))}
 function galInner(q,t){
   const L=galLista(q,t),k=q.id+'_'+t;if(!L.length)return'';
   let i=gIdx[k]||0;if(i>=L.length)i=0;const x=L[i],n=L.length;
   return `<div class="galm">${n>1?`<button class="galb" aria-label="Imagem anterior" onclick="galVai('${q.id}','${t}',-1)">‹</button>`:''}
     <img src="${imgSrc(x.u)}" data-u="${x.u}" onclick="zoom('${x.u}')" alt="Imagem ${i+1} de ${n}" fetchpriority="high">
     ${n>1?`<button class="galb dir" aria-label="Próxima imagem" onclick="galVai('${q.id}','${t}',1)">›</button><span class="galn">${i+1}/${n}</span>`:''}</div>
-    ${x.leg&&gLeg[k]!==false?`<div class="gall md">${md(x.leg)}</div>`:''}
+    ${x.leg&&gLeg[k]!==false?`<div class="gall md">${md(x.leg)}</div>`:''}${x.resp&&gResp[k]!==false?`<div class="gall gresp md">${md(x.resp)}</div>`:''}
     ${n>1?`<div class="galt">${L.map((y,j)=>`<img src="${imgSrc(y.u)}" data-u="${y.u}" class="${j===i?'on':''}" onclick="galVai('${q.id}','${t}',0,${j})" alt="Miniatura ${j+1}">`).join('')}</div>`:''}`;
 }
-function galeria(q,t,leg=true){gLeg[q.id+'_'+t]=leg;const h=galInner(q,t);return h?`<div class="gal" id="gal_${q.id}_${t}">${h}</div>`:''}
+// resp: mostra legendasResp (descrição da imagem da frente) — no quiz só depois de responder
+function galeria(q,t,leg=true,resp=leg){gLeg[q.id+'_'+t]=leg;gResp[q.id+'_'+t]=resp;const h=galInner(q,t);return h?`<div class="gal" id="gal_${q.id}_${t}">${h}</div>`:''}
 function galVai(id,t,d,abs){const q=QID[id],n=galLista(q,t).length,k=id+'_'+t;
   gIdx[k]=abs!=null?abs:((gIdx[k]||0)+d+n)%n;
   document.querySelectorAll('#gal_'+CSS.escape(k)).forEach(el=>{const v=qGuarda(el);el.innerHTML=galInner(q,t);qReusa(el,v)})}

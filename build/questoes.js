@@ -114,7 +114,7 @@ function qGuarda(root){const v={};root.querySelectorAll('img[data-u]').forEach(i
 function qReusa(root,v){root.querySelectorAll('img[data-u]').forEach(im=>{const o=(v[im.dataset.u]||[]).shift();if(!o)return;
   [...o.attributes].forEach(a=>{if(a.name!=='src'&&!im.hasAttribute(a.name))o.removeAttribute(a.name)});
   [...im.attributes].forEach(a=>{if(a.name!=='src')o.setAttribute(a.name,a.value)});im.replaceWith(o)})}
-function qPinta(html){const app=$('#app'),v=qGuarda(app);app.innerHTML=html;qReusa(app,v);qMarcaGal();qPreCarrega();if(tela==='notas'&&typeof ntMonta==='function')ntMonta();if(typeof smkPinta==='function')smkPinta()}
+function qPinta(html){const app=$('#app'),v=qGuarda(app);app.innerHTML=html;qReusa(app,v);qMarcaGal();qPreCarrega();if(tela==='notas'&&typeof ntMonta==='function'&&!qTelaPend())ntMonta();if(typeof smkPinta==='function')smkPinta()}
 // pré-carrega as imagens da questão atual e das 3 seguintes (ficam prontas na memória)
 const qPre=new Map();
 function qPreCarrega(){
@@ -190,3 +190,31 @@ function qDis(q,r,fb,leitura){
   return txt+(fb?'':claudeMdBloco(q))+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true,'certeza')">${keyLab('cert')} · Acertei — certeza</button><button class="b s" onclick="qDisResp(true,'duvida')">${keyLab('duv')} · Acertei — dúvida</button><button class="b s" onclick="qDisResp(true,'chute')">${keyLab('chu')} · Acertei — chute</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
 }
 if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);
+
+// ===== 06/12/2026: tela da questão respondida =====
+// legendasResp (descrição da imagem da frente) só depois de responder; na dissertativa, depois de "Ver resposta esperada"
+function qRevelou(q){return !!sess&&((!!sess.resp[q.id]&&!sess.sim)||!!(sess.rv&&sess.rv[q.id]))}
+// ==texto== = grifo amarelo suave (<mark class="hl">); a lista "- " e o resto seguem o md() de sempre
+if(typeof md==='function')md=(f=>function(s){return f.call(this,s).replace(/==([^=\n][^\n]*?)==/g,'<mark class="hl">$1</mark>')})(md);
+
+// ===== 06/12/2026: recarregar (F5, Ctrl+Shift+R, reabrir o PWA) volta para a aba onde estava, não para Notas =====
+// Guarda a aba atual a cada render; ao abrir, restaura. "quiz" reabre o bloco em andamento (estudo salvo ou revisão do dia) na próxima questão
+// a fazer, assim que as questões carregarem (espera até 20 s e desiste se a pessoa já foi para outra aba).
+const Q_TELA='pato_tela';
+function qTelaSalva(){if(!qTelaFeito)return;try{const t=tela==='fcstudy'?'fc':tela;if(t&&t!=='fim')localStorage.setItem(Q_TELA,t)}catch(e){}}
+// aba salva a restaurar (só as que o app sabe abrir); enquanto não restaura, o 1º render de Notas não monta o editor (ele puxaria de volta para Notas)
+var qTelaFeito=false;
+function qTelaLida(){try{const t=localStorage.getItem('pato_tela');return ['quiz','fc','painel','tarefas','questoes'].includes(t)?t:null}catch(e){return null}}
+function qTelaPend(){return !qTelaFeito&&!!qTelaLida()}
+function qTelaRestaura(t){
+  if(!t||t==='notas')return;
+  if(t!=='quiz'){go(t);return}
+  go('questoes');const alvo=tela;let n=0;
+  const iv=setInterval(()=>{
+    if(tela!==alvo||++n>80){clearInterval(iv);return}
+    if(Q.length&&qBlocos().length){clearInterval(iv);qAbre()}
+  },250);
+}
+{const ult=qTelaLida();
+  render=(f=>function(){const r=f.apply(this,arguments);qTelaSalva();return r})(render);
+  setTimeout(()=>{qTelaFeito=true;qTelaRestaura(ult)},0)}

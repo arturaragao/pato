@@ -1,4 +1,4 @@
-// ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
+﻿// ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
 // Pato nao embute personalrad.js/foco.js: as telas de questao chamam estas funcoes (opcionais); sem elas o clique em Certeza/Duvida/Chute quebrava (ReferenceError em vQuiz).
 function prAvisoBloco(){return ''}
 function prProvaBloco(){return ''}
@@ -126,7 +126,7 @@ function ptQAtualizaEmMemoria(listaBruta) {
     ponto: (u.claude && u.claude.ponto) || '',
     tags: Array.isArray(u.tags) ? u.tags : [],
     imgs: (u.imgs || []).map((f) => (String(f).startsWith('gh:') ? f : 'gh:' + f)),
-    imgsCom: [],
+    imgsCom: (u.imgsCom || []).map((f) => (String(f).startsWith('gh:') ? f : 'gh:' + f)),
     acerto: null,
     ar: u.ar || 'Geral',
     cl: Array.isArray(u.cl) ? u.cl : [],
@@ -135,6 +135,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     pr_prova: {},
     legendas: u.legendas || [],
     legendasCom: u.legendasCom || [],
+    legendasResp: u.legendasResp || [],
+    creditos: u.creditos || '',
     curso: u.curso || null,
     claudeMd: u.claude_md_suspeito ? '' : (u.claudeMd || u.claude_md || ''),
   });
