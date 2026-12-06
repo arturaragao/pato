@@ -2,7 +2,7 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "1.2.0"
+VERSAO = "1.2.1"
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
 # 1.64.0: Preliminares fechados por padrão (lembra abertos); botão offline clean com check verde nítido e anel/barra %; aviso sem texto; flashcards HTML sanitizado/formatado + painel <= 90 px + imagens (caminhos/acentos/cache); 403/429 com espera e mensagem sem "sem conexão"
 # 1.63.0: Flashcards — atalhos (Espaço vira/volta, Enter próximo, G abre/fecha imagem), filtros/grupos por tema e com/sem imagem, flashcards/questoes.json, bloco diário de 100 ("Hoje: 100 cards"); Notas: cursor no fim do texto colado
@@ -151,7 +151,7 @@ troca("}catch(e){setSync('err')}\n}", "}catch(e){setSync('err',e);smSyncResolve(
 troca("qa:'a',smdel:'f'", "qa:'a',smdel:'f',smurg:'u'")
 troca("smdel:'Apagar a tarefa selecionada'", "smdel:'Apagar a tarefa selecionada',smurg:'U = urgente (tarefa selecionada)'")
 troca("sem:['smdel']", "sem:['smdel','smurg']")
-troca("const TABS=[['hoje','Hoje'],['estudar','Estudar'],['fc','Flashcards'],['painel','Painel'],['banco','Banco'],['config','Config']];", "const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões']];")
+troca("const TABS=[['hoje','Hoje'],['estudar','Estudar'],['fc','Flashcards'],['painel','Painel'],['banco','Banco'],['config','Config']];", "const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['estudar','Estudar'],['questoes','Questões']];")
 # 1.65.0: fila durável em IndexedDB antes de tentar enviar; confirmação só após sha novo; backoff 403/429
 troca("function persist(wk){\n  saveL('pato_log',all);saveL('pato_over',over);saveL('pato_cfg',cfg);saveL('pato_cards',cards);saveL('pato_fcs',fcs);saveL('pato_ia',ia);saveL('pato_pon',pon);if(typeof fcAv!=='undefined')saveL('pato_fcav',fcAv);\n  if(wk&&wk!=='_est')dirty.add(wk);\n  if(!wk||wk==='_est'){estU=Date.now();saveL('pato_u',estU)}\n  estDirty=true;saveL('pato_reset',resetAt);\n  clearTimeout(flushT);flushT=setTimeout(flush,700);\n}",
       "function persist(wk){\n  saveL('pato_log',all);saveL('pato_over',over);saveL('pato_cfg',cfg);saveL('pato_cards',cards);saveL('pato_fcs',fcs);saveL('pato_ia',ia);saveL('pato_pon',pon);if(typeof fcAv!=='undefined')saveL('pato_fcav',fcAv);\n  if(wk&&wk!=='_est')dirty.add(wk);\n  const mudouEst=!wk||wk==='_est'||(typeof RadioFila!=='undefined'&&RadioFila.estadoMudou(over,cfg,resetAt));\n  if(mudouEst){estU=Date.now();saveL('pato_u',estU);estDirty=true;}\n  saveL('pato_reset',resetAt);\n  if(typeof RadioFila!=='undefined')RadioFila.persisteProgresso(wk);\n  clearTimeout(flushT);flushT=setTimeout(flush,700);\n}")
@@ -176,6 +176,8 @@ troca("  ${metaProvaCard()}${chipsHoje(agendados)}", "  ${smCardHoje()}${metaPro
 troca("const tabs=[['geral','Geral'],['agenda','Agenda'],['atalhos','Atalhos'],['sync','Sincronização'],['metodo','Metodologia']];", "const tabs=[['geral','Geral'],['atalhos','Atalhos'],['sync','Sincronização']];")
 troca("function cfgGeral(){", "function cfgGeral(){const sg=window.BCBR?.sessaoGoogle?.();const contaHtml=sg?`<div class=\"card\"><h2>Conta Google</h2><p class=\"mut\">Conectada como <b>${esc(sg.email||'')}</b></p><button type=\"button\" class=\"b s\" onclick=\"BCBR.sairGoogle()\">Sair da conta</button></div>`:'';return contaHtml+`<div class=\"card\"><h2>Aparência</h2><p class=\"row\"><label>Tamanho do texto <input id=\"c_fs\" type=\"range\" min=\"80\" max=\"125\" step=\"1\" value=\"${cfg.fs||93}\" oninput=\"cfg.fs=+this.value;aplicaTema();$('#fsv').textContent=this.value+'%'\" onchange=\"persist('_est')\" style=\"width:200px\"><b id=\"fsv\">${cfg.fs||93}%</b></label> <button class=\"b s\" onclick=\"cfg.fs=93;aplicaTema();persist('_est');render()\">Padrão</button></p><div class=\"row\">${[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(([k,n])=>`<button class=\"b ${cfg.tema===k?'':'s'}\" onclick=\"cfg.tema='${k}';saveL('pato_tema',cfg.tema);aplicaTema();persist('_est');render()\">${n}</button>`).join('')}</div></div><div class=\"card\"><h2>Flashcards</h2><p class=\"row\"><label>Cartões novos por dia <input id=\"c_fn\" type=\"number\" min=\"0\" max=\"500\" value=\"${cfg.fcNovos}\" onchange=\"cfg.fcNovos=+this.value;persist('_est')\" style=\"width:80px\"></label><label>Máx. revisões por dia <input id=\"c_fm\" type=\"number\" min=\"10\" max=\"2000\" value=\"${cfg.fcMax}\" onchange=\"cfg.fcMax=+this.value;persist('_est')\" style=\"width:90px\"></label></p><label class=\"check\" style=\"display:block;margin:6px 0\"><input type=\"checkbox\" id=\"c_fnp\" ${cfg.fcNovosPrimeiro?'checked':''} onchange=\"cfg.fcNovosPrimeiro=this.checked;persist('_est')\"> Flashcards: novos primeiro (sem repetir errado na mesma sessão)</label></div>`} function cfgGeralOrig(){")
 troca("quiz:vQuiz,", "quiz:vQuizQ,questoes:vQuestoes,")
+# 1.2.0: aba Estudar do Pato (arvore Grande area > Tema > Subtema com questoes e acerto por no; build/pato-estudar.js)
+troca("estudar:vEstudar,", "estudar:vEstudarPt,")
 troca("function go(t,s){tela=t;", "function go(t,s){if(tela==='notas'&&typeof ntAntes==='function')ntAntes();if(t==='questoes'&&qAbre())return;if(t==='fc'&&!s&&fcAbre())return;if(t==='tarefas')smkIni();tela=t;")
 troca("if(t==='tarefas')smkIni();tela=t;", "if(t==='tarefas')smkIni();if(tela!==t)setTimeout(()=>{if(typeof ptFade==='function')ptFade()},0);tela=t;")
 troca("const ativa=tela==='quiz'||tela==='fim'?'':", "const ativa=tela==='quiz'?'questoes':tela==='fim'?'':")
@@ -183,7 +185,7 @@ troca("$('#app').innerHTML=f();", "document.getElementById('cfg_btn')?.classList
 # atalhos do zoom configuráveis (Config > Atalhos)
 troca("if(e.key==='Escape')zClose();else if(e.key==='ArrowRight')zStep(1);else if(e.key==='ArrowLeft')zStep(-1);else if(e.key==='+'||e.key==='=')zScale(1.4);else if(e.key==='-')zScale(1/1.4);else if(e.key==='0')zFit();return}",
       "if(e.key==='Escape')zClose();else if(keyIs(e,'znext'))zStep(1);else if(keyIs(e,'zprev'))zStep(-1);else if(keyIs(e,'zin')||(KEY('zin')==='+'&&e.key==='='))zScale(1.4);else if(keyIs(e,'zout'))zScale(1/1.4);else if(keyIs(e,'zfit'))zFit();return}")
-js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read()
+js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-estudar.js", encoding="utf8").read()
 # reordenar cartões arrastando (22/10/2026): botões de restaurar em Config + arrastar/segurar (build/layout.js)
 troca("${layoutUI()}${pesosUI()}", "${layoutUI()}${ordemUI()}${pesosUI()}")
 js = js + "\n\n" + open(f"{R}/build/layout.js", encoding="utf8").read()

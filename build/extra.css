@@ -225,11 +225,36 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   header .hr{order:2;margin-left:auto}
   header .rd-topo{order:3}
 }
+/* 1.2.0: Flashcards/Estudar — cabecalho curto e arvore de temas (Grande area > Tema > Subtema, checkbox em qualquer nivel) */
+.fc-cab{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:6px 0 12px}
+.fc-cab-t{flex:1 1 200px;min-width:0}
+.fc-cab-bt{min-height:44px;padding:0 22px;font-weight:800}
+.fc-arv-cab{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:14px 0 6px}
+.fc-arv-cab h3{margin:0}
+.fc-arv{border:1px solid var(--bd);border-radius:12px;background:var(--card2);padding:4px 6px;margin-bottom:10px}
+.fc-no{display:flex;align-items:center;gap:2px;min-height:44px;padding-left:calc(var(--d,0)*16px)}
+.fc-no.d1{--d:1}.fc-no.d2{--d:2}
+.fc-no-ck{flex:none;position:relative;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.fc-no-ck::before{content:"";position:absolute;inset:12px;border:2px solid var(--mut);border-radius:6px;background:var(--card)}
+.fc-no-ck.on::before,.fc-no-ck.mx::before{background:var(--pri);border-color:var(--pri)}
+.fc-no-ck.on::after{content:"";position:absolute;left:18px;top:14px;width:6px;height:12px;border:solid var(--on-pri);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.fc-no-ck.mx::after{content:"";position:absolute;left:16px;top:20.5px;width:12px;height:3px;border-radius:2px;background:var(--on-pri)}
+.fc-no-nm{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--tx);font:600 .95rem/1.25 var(--fb);text-align:left;cursor:pointer}
+.fc-no.d0 .fc-no-nm{font-weight:800}
+.fc-no-nm span{min-width:0;overflow-wrap:anywhere}
+.fc-no-ch{flex:none;width:14px;font-style:normal;color:var(--mut);transition:transform .12s}
+.fc-no-nm[aria-expanded="true"] .fc-no-ch{transform:rotate(90deg)}
+.fc-no-ct{flex:none;display:flex;align-items:center;gap:6px;font-size:.78rem;white-space:nowrap;color:var(--mut)}
+.fc-no-ct b{color:var(--tx);font-size:.92rem}
+.fc-no-ct em{font-style:normal;font-weight:700}
+.fc-v{color:var(--bad)}.fc-nv{color:var(--pri-tx)}.fc-ok{color:var(--ok)}
+.fc-arv-res{font-size:.8rem;margin:0 0 8px}
+.fc-frente-lin{display:flex;justify-content:center;margin-top:8px}
+.fc-frente{padding:5px 16px;font:600 .78rem var(--fb);border-radius:99px;border:1px solid var(--bd);background:transparent;color:var(--mut);cursor:pointer}
 /* 1.2.0: celular (<=600px) — barra de abas no rodape, topo compacto, busca, "+" acima da barra, lista, editor e flashcards. Computador (>600px) nao muda. */
-.nt-busca-bt,.nt-continua,.nt-pt-n,.nt-aa{display:none}
+.nt-busca-bt,.nt-pt-n,.nt-aa{display:none}
 @media(max-width:600px){
   /* 1. barra inferior: os MESMOS botoes do #nav (mesmo onclick e arrastar para reordenar), so reposicionados */
-  main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   header nav{position:fixed;left:0;right:0;bottom:0;margin:0;max-width:none;box-sizing:border-box;height:calc(64px + env(safe-area-inset-bottom,0px));padding:0 6px env(safe-area-inset-bottom,0px);gap:0;overflow:visible;background:var(--card);border-top:1px solid var(--bd);box-shadow:0 -2px 10px rgba(40,30,70,.08);z-index:2}
   header nav button{flex:1 1 0;min-width:0;min-height:48px;margin:6px 0;padding:4px 2px;border-radius:14px;background:none;color:var(--mut);font:600 12px/1.1 var(--fb);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;overflow:hidden;text-overflow:ellipsis}
   header nav button::before{content:"";flex:none;width:24px;height:24px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E")}
@@ -239,12 +264,18 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   header nav button[data-k="tarefas"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='3'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E")}
   header nav button[data-k="fc"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='14' height='12' rx='2'/%3E%3Cpath d='M7 3h14v12'/%3E%3C/svg%3E")}
   header nav button[data-k="questoes"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Cpath d='m6.8 8 1.4 1.4L10.6 6.8M6.8 14.2l1.4 1.4 2.4-2.6M13.5 8h4M13.5 14.5h4'/%3E%3C/svg%3E")}
-  body.ed-foco header nav,body.kb-aberto header nav{display:none}   /* item 11: teclado aberto = barra de abas escondida */
-  body.ed-foco main{padding-bottom:calc(96px + var(--kb,0px))}
-  body.kb-aberto .qa-fab{display:none!important}
+  header nav button[data-k="estudar"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8l9-4 9 4-9 4z'/%3E%3Cpath d='M7 10.5V15c0 1.5 2.5 3 5 3s5-1.5 5-3v-4.5'/%3E%3C/svg%3E")}
+  header nav button{-webkit-tap-highlight-color:transparent}
+  body.kb-on header nav{display:none}
+  body.kb-on .qa-fab{display:none!important}
+  body.emquiz header nav{display:flex!important}
+  body.emquiz:is(.lay-foco,.lay-compfoco) header{display:block;padding:0;min-height:0;background:none;border:0;box-shadow:none}
+  body.emquiz:is(.lay-foco,.lay-compfoco) header>:not(nav){display:none}
+  body main,body.emquiz main{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px))!important}
+  body.ed-foco main{padding-bottom:calc(140px + var(--kb,0px))}
   /* 2. topo compacto: marca, estado so como pontinho, 3 botoes redondos */
   /* 1.2.0 (itens 1-3): primeira fileira fina; pontinho de estado e botoes redondos do mesmo tamanho (32px), centralizados */
-  header{padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px}
+  body header{padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px}   /* body: a regra base do header vem depois deste arquivo e anulava o padding-bottom */
   .hb{flex-wrap:nowrap;gap:8px;min-height:32px}
   .brand{font-size:1rem;gap:6px}
   .brand svg{width:24px;height:24px}
@@ -263,18 +294,14 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .nt-topo .b{min-width:34px;min-height:32px}
   .nt-inicio{min-height:32px}
   .nt-aba-bt{display:none!important}
-  /* 4. Continuar estudando (na lista de paginas) */
-  .nt-continua{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:14px;border-radius:18px;background:var(--pri);color:var(--on-pri);text-decoration:none;min-height:56px}
-  .nt-continua span{flex:1;min-width:0;display:flex;flex-direction:column}
-  .nt-continua small{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.92}
-  .nt-continua b{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 6. lista de paginas/pastas: linhas >=48px, contagem na pasta */
   .nt-pg-it{min-height:48px;align-items:center}
   .nt-pg-nome{display:flex;align-items:center;min-height:48px;padding:0 6px;font-size:1rem}
   .nt-pg-mover,.nt-pg-aba,.nt-pg-pin,.nt-pt-cab .nt-pt-ic{width:44px;height:44px;opacity:.7}
   .nt-pt-nome{min-height:48px;font-size:1rem}
   .nt-pt-n{display:inline;margin-left:auto;padding-left:8px;font-size:.8rem;font-weight:600;color:var(--mut);white-space:nowrap}
-  .nt-lat-acoes button{min-height:44px;padding:0 10px;font-size:.85rem}
+  .nt .nt-lat-acoes{flex-wrap:nowrap;gap:3px;overflow:visible;padding:0 0 8px}
+  .nt .nt-lat-acoes button{flex:1 1 auto;min-width:0;min-height:34px;padding:0 5px;font-size:.74rem;line-height:1;border-radius:8px;background:var(--card2);color:var(--tx)}
   /* 7 (1.2.0, item 12): sem barra flutuante acima do teclado; o botao "Aa" da fileira de cima mostra/esconde a fileira de formatacao */
   .nt-aa{display:inline-flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:-.02em}
   .nt-aa[aria-pressed="true"]{background:color-mix(in srgb,var(--pri) 14%,var(--card2));color:var(--pri-tx)}
@@ -284,8 +311,16 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .nt-topo.fmt .nt-barra-l{justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap;gap:0}
   body.ed-foco .nt-topo,body.ed-foco .nt-topo.nt-oculta{transform:none!important;opacity:1!important;pointer-events:auto!important;-webkit-backdrop-filter:none;backdrop-filter:none}
   /* 8. flashcards: botoes de resposta grandes (mostram o proximo intervalo) */
-  .fcg{gap:8px}
-  .fcg button{min-height:60px;padding:10px 4px}
+  .fcg-fix .fcg{gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .fcg-fix .fcg button{min-height:58px;padding:6px 2px;font-size:.85rem}
+  .fcg-fix .fcg button kbd{display:none}
+  /* toggle: seta centrada na 1a linha (summary: 3px + meia linha de 25,6px = 15,8px) e no recuo do texto dos outros blocos */
+  body .nt-pm>[data-type="details"]{margin-left:-24px}
+  .nt-pm .nt-seta{width:24px;height:32px;font-size:.7rem;line-height:32px}
+  /* flashcard: 4 notas (e "Mostrar resposta") sempre visiveis acima da barra de abas; "Frente" fica abaixo delas */
+  .fcg-fix,.fc-mostra{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:3;background:var(--bg);padding:8px 0 6px}
+  .fc-frente{min-height:36px}
+  .fc-no-ct em.fc-v,.fc-no-ct em.fc-nv{display:inline}
   /* 9. imagens das notas em largura total (toque abre o #zoom) */
   .nt-img-wrap{width:100%!important}
   .nt-img{width:100%!important;max-width:100%}
@@ -294,6 +329,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
 .fc-frente{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:0 16px;border-radius:99px;border:1px solid color-mix(in srgb,var(--pri) 45%,var(--bd));background:color-mix(in srgb,var(--pri) 10%,var(--card));color:var(--pri-tx);font:700 .88rem var(--fb);cursor:pointer;touch-action:manipulation}
 .fc-frente:hover{background:color-mix(in srgb,var(--pri) 18%,var(--card))}
 .fc-frente span{font-size:1.05rem;line-height:1}
+.fc-frente-lin .fc-frente{margin-left:0}
 .fcbar .fc-enc{padding:4px 8px;font-size:.72rem;font-weight:600;background:none;border:0;box-shadow:none;color:var(--mut);text-decoration:underline;text-underline-offset:2px;min-height:0}
 .fcbar .qblocos select{flex:1 1 auto;max-width:none;width:100%}
 .fc-nav2{display:none}

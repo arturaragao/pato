@@ -2,16 +2,15 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const raiz = path.resolve(__dirname, '..');
 
-test('ntUltSalva: anterior só muda quando a página muda', () => {
+test('ntUltSalva: guarda só a última página (o "Continuar estudando" saiu na 1.2.0)', () => {
   const src = fs.readFileSync(path.join(raiz, 'app.js'), 'utf8');
   const m = src.match(/function ntUltSalva\(id\)\{[^\n]*\}/);
   assert.ok(m, 'função presente no app.js gerado');
   const store = {};
   const ctx = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v) } } };
   vm.runInNewContext(m[0] + ';ctx.f=ntUltSalva', Object.assign(ctx, { ctx }));
-  ctx.f('a'); assert.equal(store.pato_ultima_pagina, 'a'); assert.equal(store.pato_pagina_anterior, undefined);
-  ctx.f('b'); assert.equal(store.pato_ultima_pagina, 'b'); assert.equal(store.pato_pagina_anterior, 'a');
-  ctx.f('b'); assert.equal(store.pato_pagina_anterior, 'a');
+  ctx.f('a'); assert.equal(store.pato_ultima_pagina, 'a');
+  ctx.f('b'); assert.equal(store.pato_ultima_pagina, 'b'); assert.equal(store.pato_pagina_anterior, undefined);
 });
 
 test('CSS do celular: regras novas só dentro do @media(max-width:600px)', () => {

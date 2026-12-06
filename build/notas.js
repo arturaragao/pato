@@ -1883,7 +1883,7 @@ document.addEventListener('keydown',e=>{
 async function ntPainelAbre(id,bloco,op={}){
   if(id===NT_PREL){ntPrelAbre();return}
   if(id===NT_LAUDOS){ntLaudosAbre();return}
-  if(!SM.d)return;ntLaudosDesmonta();NT.laudos=false;NT.prel=false;ntAntes();const visita=(NT.visita||0)+1;NT.visita=visita;
+  if(!SM.d)return;ntLateralFechaMovel();ntLaudosDesmonta();NT.laudos=false;NT.prel=false;ntAntes();const visita=(NT.visita||0)+1;NT.visita=visita;
   // 1.79: guarda o lugar da página que está saindo (pilha de Voltar) e o doc dela em memória
   const sai=NT.pagina&&NT.ed&&NT.pagina!==id?ntNavSnap():null;
   if(NT.pagina&&NT.paginaDados&&NT.ed)ntMemGuarda(NT.pagina,NT.paginaDados);
@@ -1972,8 +1972,7 @@ function ntPreCarrega(c){
     ids.forEach(id=>{if(id&&id!==c.pagina)SyncNotas.abrirPaginaCache(id).catch(()=>{})})};
   if(typeof requestIdleCallback==='function')requestIdleCallback(roda,{timeout:2000});else setTimeout(roda,300);
 }
-// 1.2.0: guarda também a página aberta antes desta ("Continuar estudando" no celular); a última continua em pato_ultima_pagina.
-function ntUltSalva(id){try{const u=localStorage.getItem('pato_ultima_pagina');if(u&&u!==id)localStorage.setItem('pato_pagina_anterior',u);localStorage.setItem('pato_ultima_pagina',id)}catch(e){}}
+function ntUltSalva(id){try{localStorage.setItem('pato_ultima_pagina',id)}catch(e){}}
 function ntAbaAbre(id){ntAntes();window.open(ntAbaUrl(id),'_blank','noopener')}
 function ntPgClique(e,id){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button){ntAntes();return true}ntPainelAbre(id);return false}
 function ntAbaIni(){if(NTA)go('notas')}
@@ -1985,6 +1984,11 @@ function ntLateralAberta(){if(ntMovel())return !!NT.latMov;try{return localStora
 // Largura (por aparelho, 180 a 480 px; duplo clique na margem volta a 230) e abertura temporária ao passar o mouse sobre o ☰ (só mouse, só no PC).
 const ntLatClamp=w=>Math.max(180,Math.min(480,Math.round(w)||230));
 const ntLatW=()=>{try{return ntLatClamp(+localStorage.getItem(NT_LATW)||230)}catch(e){return 230}};
+// 1.2.0: no celular, abrir uma página fecha o painel flutuante de páginas (sem esperar o redesenho)
+function ntLateralFechaMovel(){
+  if(!ntMovel()||!NT.latMov)return;NT.latMov=false;
+  document.querySelector('.nt-corpo')?.classList.add('lat-off');document.getElementById('nt_lat_bt')?.setAttribute('aria-expanded','false');
+}
 function ntLateralAlterna(){
   const corpo=document.querySelector('.nt-corpo');if(!corpo)return;
   corpo.classList.remove('lat-hover');   // clicar no botão fixa (ou solta) a barra
@@ -2078,9 +2082,7 @@ function ntLateralHtml(){
     return xs.map(x=>item(x)).join('');
   };
   const pastas=[...ntPastas()].filter(f=>{const t=todas.filter(x=>ntPastaDa(x)===f.id);return !(t.length&&t.every(x=>x.oculta))}).sort(ntPgOrdem).map(p=>`<section class="nt-pt" data-pasta="${esc(p.id)}"><div class="nt-pt-cab"><button type="button" class="nt-pt-nome" aria-expanded="${!fechadas.includes(p.id)}" onclick="ntPastaAlterna('${esc(p.id)}')"><svg class="nt-pt-ch" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(p.titulo)}</span><span class="nt-pt-n">${(n=>n===1?'1 página':n+' páginas')(todas.filter(x=>!x.oculta&&ntPastaDa(x)===p.id).length)}</span></button><button type="button" class="nt-pt-ic" title="Renomear pasta" aria-label="Renomear pasta" onclick="ntPastaForm('${esc(p.id)}','renomear')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12l-2.8.8.8-2.8 7.7-7.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt-pt-ic nt-pt-del" title="Excluir pasta" aria-label="Excluir pasta" onclick="ntPastaForm('${esc(p.id)}','excluir')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.8 4.2h10.4M6 4.2V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2m-5.8 0 .6 8.3a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${form(p.id)}<div class="nt-pg-lista" data-sec="pg" data-pasta="${esc(p.id)}"${fechadas.includes(p.id)?' hidden':''}>${itensDe(res.filter(x=>ntPastaDa(x)===p.id))||'<p class="mut nt-pg-vazio">Pasta vazia</p>'}</div></section>`).join('');
-  const ant=(()=>{try{return localStorage.getItem('pato_pagina_anterior')}catch(e){return null}})(),pa=ant&&ant!==NT.pagina&&ant!=='notas'?todas.find(p=>p.id===ant):null;
-  const cont=pa?`<a class="nt-continua" href="${esc(ntAbaUrl(pa.id))}" onclick="return ntPgClique(event,'${esc(pa.id)}')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><span><small>Continuar estudando</small><b>${esc(pa.titulo||'Sem título')}</b></span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>`:'';
-  return `<div class="nt-lat-cab"><b>Páginas</b><button type="button" class="nt-lat-x" onclick="ntLateralAlterna()" aria-label="Fechar a lista de páginas">✕</button></div>${cont}<div class="nt-lat-acoes"><button type="button" onclick="ntAbre()" title="Nova nota">+ Nota</button><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntQuickSwitcher()" title="Ir para página (Alt+K)">Ir para…</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastas}</div>`;
+  return `<div class="nt-lat-cab"><b>Páginas</b><button type="button" class="nt-lat-x" onclick="ntLateralAlterna()" aria-label="Fechar a lista de páginas">✕</button></div><div class="nt-lat-acoes"><button type="button" onclick="ntAbre()" title="Nova nota">+ Nota</button><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntQuickSwitcher()" title="Ir para página (Alt+K)">Ir para…</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastas}</div>`;
 }
 function ntLateralPinta(){
   if(NTD)return;const el=document.getElementById('nt_lat');if(!el)return;
@@ -2215,14 +2217,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)ntAntes()})
 typeof window!=='undefined'&&typeof matchMedia==='function'&&typeof document!=='undefined'&&document.documentElement&&(function(){
   const mq=matchMedia('(max-width:600px)'),vv=window.visualViewport,R=document.documentElement;
   const campo=el=>!!(el&&el.closest&&el.closest('.nt-ed,[contenteditable="true"],#nt_titulo'));
-  // item 11: qualquer campo de texto em foco (ou o teclado encolhendo o visualViewport) esconde a barra de abas inferior
+  // 1.2.1: qualquer campo de texto em foco (ou o teclado encolhendo o visualViewport) esconde a barra de abas; fora disso ela fica sempre visivel
   const txt=el=>!!(el&&el.matches&&el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=file]):not([type=color]),textarea,[contenteditable="true"]'));
   let kpx=0;
-  const kb=()=>{kpx=mq.matches&&vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;R.style.setProperty('--kb',kpx+'px');document.body.classList.toggle('kb-aberto',mq.matches&&(kpx>120||txt(document.activeElement)))};
-  const marca=()=>{document.body.classList.toggle('ed-foco',mq.matches&&campo(document.activeElement)&&!document.activeElement.closest('.nt-pan'));document.body.classList.toggle('kb-aberto',mq.matches&&(kpx>120||txt(document.activeElement)))};
+  const kb=()=>{kpx=mq.matches&&vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;R.style.setProperty('--kb',kpx+'px');document.body.classList.toggle('kb-on',mq.matches&&(kpx>120||txt(document.activeElement)))};
+  const marca=()=>document.body.classList.toggle('ed-foco',mq.matches&&campo(document.activeElement)&&!document.activeElement.closest('.nt-pan'));
   let t=0;
   document.addEventListener('focusin',()=>{clearTimeout(t);marca();kb()});
   document.addEventListener('focusout',()=>{clearTimeout(t);t=setTimeout(()=>{const a=document.activeElement;if(a&&a.closest&&a.closest('.nt-barra'))return;marca();kb()},250)});
   if(vv){vv.addEventListener('resize',kb);vv.addEventListener('scroll',kb)}
   mq.addEventListener?.('change',()=>{marca();kb()});
+  // o editor pode ser destruído com o foco dentro (sem focusout): reconfere ao navegar, voltar à aba ou tocar
+  ['popstate','pageshow','visibilitychange'].forEach(ev=>window.addEventListener(ev,()=>setTimeout(()=>{marca();kb()},50)));
+  document.addEventListener('click',()=>setTimeout(()=>{marca();kb()},300),true);
 })();

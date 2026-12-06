@@ -804,8 +804,8 @@ test('1.79.4 vFc: bloco Hoje no topo, células retráteis fechadas por padrão e
   const html=ctx.vFc();
   const iH2=html.indexOf('<h2>Flashcards</h2>');
   const iHoje=html.indexOf('class="fc-hoje-box fc-hoje-top"');
-  const iFil=html.indexOf('class="fc-filtros"');
-  assert.ok(iH2>=0&&iHoje>iH2&&iFil>iHoje,'bloco Hoje aparece logo abaixo do título Flashcards e antes dos filtros');
+  const iFil=html.indexOf('class="fc-arv-cab"');
+  assert.ok(iH2>=0&&iHoje>iH2&&iFil>iHoje,'bloco Hoje aparece logo abaixo do título Flashcards e antes da árvore de temas');
   assert.doesNotMatch(html,/Importar cartões/);
   assert.match(html,/<details class="card fc-col"\s+ontoggle="fcSec\.tags=this\.open"><summary class="fc-col-sum"><h3>Selecionar por tags<\/h3>/);
   assert.match(html,/<details class="card fc-col"\s+ontoggle="fcSec\.add=this\.open"><summary class="fc-col-sum"><h3>Adicionar cartão<\/h3>/);
