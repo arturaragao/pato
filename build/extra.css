@@ -55,7 +55,6 @@ html{background:var(--bg)}/* 1.49: faixas das áreas seguras com o mesmo fundo d
 .gal .galt img{width:64px;height:48px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer;flex:0 0 auto;opacity:.7;margin:0}
 .gal .galt img.on{border-color:var(--pri);opacity:1}
 /* ===== layouts da questão (body.emquiz + body.lay-*) ===== */
-#focoBtn{position:fixed;bottom:14px;right:14px;z-index:20;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:99px;padding:8px 14px;font-size:.85rem;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 /* painel de questões e flashcards em faixa horizontal acima do cartão */
 body:is(.emfc,.emquiz:not(.lay-original)) .qlay{grid-template-columns:minmax(0,1fr)!important;gap:8px}
 body:is(.emfc,.emquiz:not(.lay-original)) .qlay>.qnav{order:-1;position:static;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 10px;border-radius:12px}
@@ -95,13 +94,12 @@ body.emquiz:not(.lay-original) .qlay .card{margin-bottom:56px}
 /* 1 compacto (e base do otimizado/grade/ajustada) — abas continuam visíveis no compacto */
 body.emquiz:is(.lay-otimizado,.lay-grade,.lay-ajustada) #nav{display:none}
 body.emquiz:is(.lay-otimizado,.lay-grade,.lay-ajustada) header{padding:6px 12px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) main{padding:8px 10px 24px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .qlay .card{padding:10px 12px;gap:4px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .alt{padding:8px 10px;margin:5px 0;gap:8px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .enun{margin-bottom:4px;line-height:1.38}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .gal{margin:6px 0}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) main{padding:8px 10px 24px}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .qlay .card{padding:10px 12px;gap:4px}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .alt{padding:8px 10px;margin:5px 0;gap:8px}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .enun{margin-bottom:4px;line-height:1.38}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .gal{margin:6px 0}
 body.emquiz:is(.lay-compacto,.lay-grade) .gal .galm>img{max-height:34vh}
-body.emquiz.lay-compfoco .gal .galm>img{max-height:38vh}
 /* 2 lado a lado (PC/tablet) */
 @media(min-width:900px){
  body.emquiz:is(.lay-lado,.lay-otimizado) main{max-width:1280px}
@@ -110,13 +108,6 @@ body.emquiz.lay-compfoco .gal .galm>img{max-height:38vh}
  body.emquiz:is(.lay-lado,.lay-otimizado) .qlay>div:first-child>.card:has(>.imgs .gal)>.imgs{grid-column:1;grid-row:1 / span 60;position:sticky;top:64px;margin:0}
  body.emquiz:is(.lay-lado,.lay-otimizado) .card>.imgs .gal .galm>img{max-height:calc(100vh - 170px)}
 }
-/* 3 foco */
-body.emquiz:is(.lay-foco,.lay-compfoco) header{display:none}
-body.emquiz.lay-foco main{max-width:900px;padding:10px 12px 30px}
-body.emquiz.lay-compfoco main{max-width:900px}
-body.emquiz:is(.lay-foco,.lay-compfoco) .qlay{grid-template-columns:minmax(0,1fr)!important}
-body.emquiz:is(.lay-foco,.lay-compfoco) .qlay>div:nth-child(2){display:none}
-body.emquiz.lay-foco .gal .galm>img{max-height:50vh}
 /* 4 alternativas em grade (curtas; no celular só as bem curtas) */
 @media(min-width:600px){
  body.emquiz:is(.lay-grade,.lay-otimizado) .qlay .card:has(>.alt):not(:has(>.alt:not(.curta))){display:flex;flex-direction:row;flex-wrap:wrap;column-gap:8px;align-content:flex-start}
@@ -256,8 +247,6 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   body.kb-on header nav{display:none}
   body.kb-on .qa-fab{display:none!important}
   body.emquiz header nav{display:flex!important}
-  body.emquiz:is(.lay-foco,.lay-compfoco) header{display:block;padding:0;min-height:0;background:none;border:0;box-shadow:none}
-  body.emquiz:is(.lay-foco,.lay-compfoco) header>:not(nav){display:none}
   body main,body.emquiz main{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px))!important}
   body.ed-foco main{padding-bottom:calc(140px + var(--kb,0px))}
   /* 2. topo compacto: marca, estado so como pontinho, 3 botoes redondos */

@@ -1,4 +1,4 @@
-// Banco CBR app 1.5.3 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.5.4 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -7733,11 +7733,11 @@ function pOrig(id){pon[id]={t:null,u:Date.now()};sess.pEdit=null;persist('p:'+hk
 function pontoBloco(q){
   if(sess.pEdit===q.id)return `<div class="ponto"><div class="kick">Editar CCQ: Conceito Chave da Questão</div><textarea id="pe" style="min-height:140px;font:inherit">${esc(pontoDe(q)||'')}</textarea><div class="row" style="margin-top:8px"><button class="b" onclick="pSalva('${q.id}')">Salvar</button><button class="b s" onclick="sess.pEdit=null;render()">Cancelar</button>${pon[q.id]&&pon[q.id].t!=null?`<button class="b s" onclick="pOrig('${q.id}')">Restaurar original</button>`:''}</div></div>`;
   const t=pontoDe(q);
-  return `${t?`<div class="ponto md"><div class="kick">CCQ: Conceito Chave da Questão${pon[q.id]&&pon[q.id].t!=null?' · editado':''}</div>${md(t)}</div>`:''}<div class="row" style="margin-top:6px"><button class="b s" style="padding:5px 12px;font-size:.82rem" onclick="pEdita('${q.id}')">${t?'Editar':'Adicionar'} CCQ</button></div>`;
+  return `${t?`<div class="ponto md"><div class="kick">CCQ: Conceito Chave da Questão${pon[q.id]&&pon[q.id].t!=null?' · editado':''}</div>${md(t)}</div>`:''}`;
 }
 function iaBloco(q){const t=ia[q.id],P=t?iaParse(t):null;
   return `<div class="ia">${t?`${P.ccq?`<div class="ccq"><div class="ccqh">${KEYSVG} CCQ · Conceito-chave</div><div class="ccqt">${md(P.ccq)}</div></div>`:''}${P.rest.trim()?`<div class="iab md">${mdlite(P.rest)}</div>`:''}`:''}
-  <div class="row"><button class="b s" ${iaBusy?'disabled':''} onclick="gerarIA('${q.id}')">${iaBusy===q.id?'Gerando…':t?'Gerar de novo':'CCQ e resumo rápido com IA ('+keyLab('ia')+')'}</button>${P&&P.fl?`<button class="b s" onclick="iaFlash('${q.id}')">Criar flashcard do CCQ</button>`:''}<button class="b s" onclick="fcNovo('${q.id}')">Criar flashcard</button></div>${fcEd&&fcEd.q===q.id?fcEdForm():''}</div>`;
+  <div class="row">${P&&P.fl?`<button class="b s" onclick="iaFlash('${q.id}')">Criar flashcard do CCQ</button>`:''}<button class="b s" onclick="fcNovo('${q.id}')">Criar flashcard</button></div>${fcEd&&fcEd.q===q.id?fcEdForm():''}</div>`;
 }
 let fcEd=null;
 const tagStr=q=>q.tags.filter(t=>!isMeta(t)).slice(0,4).join('; ');
@@ -7880,7 +7880,7 @@ function vQuiz(){
   ${precisaConf()?`<div class="conf"><p class="mut">Quão seguro você está de ${sel})?</p><button class="b" onclick="responder('${sel}','certeza')">${keyLab('cert')} · Certeza</button><button class="b s" onclick="responder('${sel}','duvida')">${keyLab('duv')} · Dúvida</button><button class="b s" onclick="responder('${sel}','chute')">${keyLab('chu')} · Chute</button></div>`:''}
   ${sess.sim&&r&&!precisaConf()?`<p class="mut">Resposta registrada (${r.conf}). Para trocar, escolha outra alternativa.</p>`:''}
   ${fb?`<div style="margin-top:10px"><b style="color:var(--${r.ok?'ok':'bad'})">${r.ok?'Acertou':'Errou'+(q.tipo==='dissertativa'?'':' · gabarito '+q.gab)}</b> <span class="mut">(${r.conf})</span>
-   ${bannerResp(q,r)}${blocoFeedback(q,r,`${cursoBloco(q)}${claudeMdBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}<div class="imgs">${imgsC}</div>
+   ${bannerResp(q,r)}${blocoFeedback(q,r,`${claudeMdBloco(q)}${cursoBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}<div class="imgs">${imgsC}</div>
    <div class="row"><button class="b" onclick="proxima()">${last?'Finalizar':'Próxima ('+keyLab('next')+')'}</button><button class="b s" onclick="editar()">Editar resposta (${keyLab('edit')})</button></div></div>`:''}
   </div><div class="row">${sess.modo==='estudo'&&!sess.sim?`<button class="b s" onclick="salvaEst();go('estudar')">Salvar e sair</button>`:''}<button class="b s" onclick="terminar()">Encerrar</button>${fb?`<select id="q_area" onchange="reclass('${q.id}',this.value)"><option value="">Corrigir área…</option>${AREAS.map(a=>`<option value="${a.id}">${a.nome}</option>`).join('')}</select>`:''}
 
@@ -7958,7 +7958,7 @@ document.addEventListener('keydown',e=>{
   }else{
     if(keyIs(e,'next')||k===' '){e.preventDefault();proxima()}
     else if(keyIs(e,'edit'))editar();
-    else if(keyIs(e,'ia')){if(ia[q.id])toast('O resumo já foi gerado e está salvo.');else gerarIA(q.id)}
+
   }
 });
 
@@ -9287,7 +9287,7 @@ const bOrdena=L=>L.slice().sort((a,b)=>(a.n==null)-(b.n==null)||(a.n==null?0:b.n
 function comentAlt(q,l){
   const c=q.curso&&q.curso.coment&&q.curso.coment[l],k=q.coment&&q.coment[l];
   if(!c&&!k)return'';
-  return `<div class="cmw">${c?`<div class="mut md cm cmc"><span class="src">Curso</span>${md(c)}</div>`:''}${k?`<div class="mut md cm cmk"><span class="src">Claude</span>${md(k)}</div>`:''}</div>`;
+  return `<div class="cmw">${c?`<div class="mut md cm cmc">${md(c)}</div>`:''}${k?`<div class="mut md cm cmk">${md(k)}</div>`:''}</div>`;
 }
 function cursoBloco(q){
   const c=q.curso;if(!c)return prDadosBloco(q)+prTagsBloco(q);
@@ -9350,7 +9350,7 @@ function vBanco(){
 function claudeMdBloco(q){
   if(!q.claudeMd)return'';
   const P=iaParse(q.claudeMd);
-  return `<div class="ponto md pclaude"><div class="kick">Comentário do Claude</div>${md(P.rest)}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
+  return `<div class="ponto md pclaude"><div class="kick">Comentário</div>${md(P.rest)}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
 }
 function mdFlash(id){const q=QID[id],P=iaParse(q.claudeMd||'');if(!P.fl)return;const f=P.fl[0],v=P.fl[1];
   if(cards.some(c=>!c.x&&c.f===f&&c.v===v)){toast('Esse flashcard já existe.');return}
@@ -9404,17 +9404,13 @@ function pesosUI(){
 }
 
 // ===== layouts da tela da questão =====
-const LAYOUTS=[['compacto','Compacto (padrão) — abas em cima, painel de questões em faixa acima da questão'],['compfoco','Compacto + Foco — igual, sem cabeçalho (botão ⤢ Foco na questão)'],['otimizado','Otimizado — combina os outros conforme a tela'],['lado','2 · Lado a lado — imagem fixa à esquerda (PC/tablet)'],['foco','3 · Foco — tela cheia, sem cabeçalho nem painel'],['grade','4 · Alternativas em grade — curtas em 2 colunas'],['ajustada','5 · Imagem ajustada à tela — imagem ocupa só o espaço que sobra'],['original','Original do artefato']];
+const LAYOUTS=[['compacto','Compacto (padrão) — abas em cima, painel de questões em faixa acima da questão'],['otimizado','Otimizado — combina os outros conforme a tela'],['lado','2 · Lado a lado — imagem fixa à esquerda (PC/tablet)'],['grade','4 · Alternativas em grade — curtas em 2 colunas'],['ajustada','5 · Imagem ajustada à tela — imagem ocupa só o espaço que sobra'],['original','Original do artefato']];
 function aplicaLayout(){if(typeof qaBotao==="function")qaBotao();
-  const b=document.body,l=cfg.layout||'compacto';
+  const b=document.body,l=LAYOUTS.some(x=>x[0]===cfg.layout)?cfg.layout:'compacto';   // layout salvo que não existe mais (Foco) cai no padrão
   b.classList.toggle('emquiz',tela==='quiz');
   b.classList.toggle('emfc',tela==='fcstudy');
   LAYOUTS.forEach(([k])=>b.classList.toggle('lay-'+k,k===l));
-  let fb=document.getElementById('focoBtn');const foco=l==='foco'||l==='compfoco';
-  if(tela==='quiz'&&l!=='original'){if(!fb){fb=document.createElement('button');fb.id='focoBtn';b.appendChild(fb)}
-    fb.textContent=foco?'⤡ Sair do foco':'⤢ Foco';fb.title=foco?'Mostrar o cabeçalho e as abas':'Esconder o cabeçalho e as abas';
-    fb.onclick=()=>{cfg.layout=foco?(l==='foco'?'otimizado':'compacto'):'compfoco';persist('_est');render()}}
-  else if(fb)fb.remove();
+  document.getElementById('focoBtn')?.remove();   // botão Foco foi retirado
   if(tela==='quiz'||tela==='fcstudy')setTimeout(qCentraNum,0);
 }
 // 1.37.0: centraliza o número atual só dentro da faixa que rola na horizontal; nunca rola a página (pedido do Artur, 06/11/2026:
@@ -9677,7 +9673,6 @@ function qAtalhos(){
   ${it(K('cut'),'riscar alternativa')}
   ${it(K('next')+'<kbd>Espaço</kbd>','próxima (depois de responder)')}
   ${it(K('edit'),'editar resposta')}
-  ${it(K('ia'),'CCQ e resumo com IA')}
   ${it(K('img'),'seleciona a 1ª imagem › de novo abre › de novo fecha')}
   ${it('<kbd>←</kbd><kbd>→</kbd>','com imagem selecionada: troca a imagem (<kbd>↓</kbd> ou <kbd>Esc</kbd> volta)')}
   ${it(K('zin')+K('zout')+K('zfit'),'imagem aberta: aumenta / diminui / ajusta')}
@@ -9811,7 +9806,7 @@ function qDis(q,r,fb,leitura){
   const txt=q.resposta?`<div class="ponto md"><div class="kick">Resposta esperada</div>${md(q.resposta)}</div>`:`<p class="mut"><b>Resposta esperada:</b> não cadastrada.</p>`;
   if(leitura)return txt;
   if(!r&&!(sess.rv&&sess.rv[q.id]))return `<div class="row" style="margin-top:10px"><button class="b" onclick="qDisVer()">Ver resposta esperada (Enter)</button></div>`;
-  return txt+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true,'certeza')">${keyLab('cert')} · Acertei — certeza</button><button class="b s" onclick="qDisResp(true,'duvida')">${keyLab('duv')} · Acertei — dúvida</button><button class="b s" onclick="qDisResp(true,'chute')">${keyLab('chu')} · Acertei — chute</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
+  return txt+(fb?'':claudeMdBloco(q))+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true,'certeza')">${keyLab('cert')} · Acertei — certeza</button><button class="b s" onclick="qDisResp(true,'duvida')">${keyLab('duv')} · Acertei — dúvida</button><button class="b s" onclick="qDisResp(true,'chute')">${keyLab('chu')} · Acertei — chute</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
 }
 if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);
 
@@ -9953,6 +9948,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     pr_prova: {},
     legendas: u.legendas || [],
     legendasCom: u.legendasCom || [],
+    curso: u.curso || null,
+    claudeMd: u.claude_md_suspeito ? '' : (u.claudeMd || u.claude_md || ''),
   });
   window.QUESTOES = listaBruta.map(dec);
   Q = window.QUESTOES;

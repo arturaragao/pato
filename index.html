@@ -55,7 +55,6 @@
 .gal .galt img{width:64px;height:48px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer;flex:0 0 auto;opacity:.7;margin:0}
 .gal .galt img.on{border-color:var(--pri);opacity:1}
 /* ===== layouts da questão (body.emquiz + body.lay-*) ===== */
-#focoBtn{position:fixed;bottom:14px;right:14px;z-index:20;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:99px;padding:8px 14px;font-size:.85rem;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 /* painel de questões e flashcards em faixa horizontal acima do cartão */
 body:is(.emfc,.emquiz:not(.lay-original)) .qlay{grid-template-columns:minmax(0,1fr)!important;gap:8px}
 body:is(.emfc,.emquiz:not(.lay-original)) .qlay>.qnav{order:-1;position:static;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 10px;border-radius:12px}
@@ -95,13 +94,12 @@ body.emquiz:not(.lay-original) .qlay .card{margin-bottom:56px}
 /* 1 compacto (e base do otimizado/grade/ajustada) — abas continuam visíveis no compacto */
 body.emquiz:is(.lay-otimizado,.lay-grade,.lay-ajustada) #nav{display:none}
 body.emquiz:is(.lay-otimizado,.lay-grade,.lay-ajustada) header{padding:6px 12px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) main{padding:8px 10px 24px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .qlay .card{padding:10px 12px;gap:4px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .alt{padding:8px 10px;margin:5px 0;gap:8px}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .enun{margin-bottom:4px;line-height:1.38}
-body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada,.lay-compfoco) .gal{margin:6px 0}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) main{padding:8px 10px 24px}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .qlay .card{padding:10px 12px;gap:4px}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .alt{padding:8px 10px;margin:5px 0;gap:8px}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .enun{margin-bottom:4px;line-height:1.38}
+body.emquiz:is(.lay-compacto,.lay-otimizado,.lay-grade,.lay-ajustada) .gal{margin:6px 0}
 body.emquiz:is(.lay-compacto,.lay-grade) .gal .galm>img{max-height:34vh}
-body.emquiz.lay-compfoco .gal .galm>img{max-height:38vh}
 /* 2 lado a lado (PC/tablet) */
 @media(min-width:900px){
  body.emquiz:is(.lay-lado,.lay-otimizado) main{max-width:1280px}
@@ -110,13 +108,6 @@ body.emquiz.lay-compfoco .gal .galm>img{max-height:38vh}
  body.emquiz:is(.lay-lado,.lay-otimizado) .qlay>div:first-child>.card:has(>.imgs .gal)>.imgs{grid-column:1;grid-row:1 / span 60;position:sticky;top:64px;margin:0}
  body.emquiz:is(.lay-lado,.lay-otimizado) .card>.imgs .gal .galm>img{max-height:calc(100vh - 170px)}
 }
-/* 3 foco */
-body.emquiz:is(.lay-foco,.lay-compfoco) header{display:none}
-body.emquiz.lay-foco main{max-width:900px;padding:10px 12px 30px}
-body.emquiz.lay-compfoco main{max-width:900px}
-body.emquiz:is(.lay-foco,.lay-compfoco) .qlay{grid-template-columns:minmax(0,1fr)!important}
-body.emquiz:is(.lay-foco,.lay-compfoco) .qlay>div:nth-child(2){display:none}
-body.emquiz.lay-foco .gal .galm>img{max-height:50vh}
 /* 4 alternativas em grade (curtas; no celular só as bem curtas) */
 @media(min-width:600px){
  body.emquiz:is(.lay-grade,.lay-otimizado) .qlay .card:has(>.alt):not(:has(>.alt:not(.curta))){display:flex;flex-direction:row;flex-wrap:wrap;column-gap:8px;align-content:flex-start}
@@ -256,8 +247,6 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   body.kb-on header nav{display:none}
   body.kb-on .qa-fab{display:none!important}
   body.emquiz header nav{display:flex!important}
-  body.emquiz:is(.lay-foco,.lay-compfoco) header{display:block;padding:0;min-height:0;background:none;border:0;box-shadow:none}
-  body.emquiz:is(.lay-foco,.lay-compfoco) header>:not(nav){display:none}
   body main,body.emquiz main{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px))!important}
   body.ed-foco main{padding-bottom:calc(140px + var(--kb,0px))}
   /* 2. topo compacto: marca, estado so como pontinho, 3 botoes redondos */
@@ -1600,7 +1589,7 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 .marcos{display:flex;flex-wrap:wrap;gap:8px}.marco{font:600 .82rem var(--fb);border:1px dashed var(--bd);border-radius:99px;padding:5px 12px;color:var(--mut)}.marco.on{border:1px solid color-mix(in srgb,var(--warn) 60%,var(--bd));color:var(--tx);background:color-mix(in srgb,var(--warn) 14%,var(--card))}.marco.on{}
 .pnw{border:1px dashed color-mix(in srgb,var(--pri) 45%,var(--bd));border-radius:16px;padding:8px;margin-bottom:14px}.pnw .card{margin-bottom:0}.pnbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 6px 8px}.pnbar span{display:flex;gap:6px}.pnbar button{padding:5px 12px;font-size:.82rem}.pnc{pointer-events:none;opacity:.85;max-height:150px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
 </style>
-<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.5.3</small></div>
+<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.5.4</small></div>
 <div class="hr"><button type="button" id="rd_sync" onclick="rdSyncAbre()" aria-live="polite">Aguardando</button><span id="sync" class="local" onclick="rdSyncAbre()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();rdSyncAbre()}" role="button" tabindex="0"><i></i><span>Local</span></span><button type="button" id="of_btn" class="tg of-btn" onclick="ofAlterna()" title="Baixar offline · calculando…" aria-label="Baixar offline" aria-pressed="false" data-estado="off"></button><button class="tg" id="tg" onclick="ciclaTema()"></button><button type="button" class="tg cfg-ic" id="cfg_btn" onclick="go('config')" title="Configurações" aria-label="Configurações"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></div>
 <div class="rd-topo"><button type="button" id="rd_aviso" class="rd-erro" onclick="rdPerdasAbre()" hidden></button></div><nav id="nav"></nav><div id="rd_faixa" class="rd-faixa" role="alert" hidden></div></header>
 <main id="app"></main>
@@ -1608,5 +1597,5 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 <script src="vendor/tiptap.js"></script>
 <div id="zoom" hidden><div id="zbar"><button onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><span id="zinfo"></span><button onclick="zStep(1)" aria-label="Próxima imagem">›</button><button onclick="zScale(1/1.4)" aria-label="Diminuir">−</button><button onclick="zScale(1.4)" aria-label="Aumentar">+</button><button onclick="zFit()">Ajustar</button><button onclick="zClose()">Fechar</button></div><div id="zst"><button type="button" class="znav zprev" onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><img id="zimg" alt="" draggable="false"><button type="button" class="znav znext" onclick="zStep(1)" aria-label="Próxima imagem">›</button><div id="zcap" hidden></div></div></div>
 
-<script>window.BCBR_VERSAO="1.5.3"</script><script src="shim.js?v=1.5.3"></script>
+<script>window.BCBR_VERSAO="1.5.4"</script><script src="shim.js?v=1.5.4"></script>
 </body></html>

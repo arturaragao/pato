@@ -2,7 +2,7 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "1.5.3"
+VERSAO = "1.5.4"
 # 1.4.0: aba Painel (estatísticas por área da patologia, foco, treinar por tema; celular em "Mais"); cabeçalho da questão só com origem e ano; origem/ano fora da árvore de temas + filtro Origem; árvore das Questões no visual do Radio
 # 1.3.1: questões dissertativas (SBP): Ver resposta esperada + Acertei/Errei; resposta entra na busca; n de questão pode ser texto ("3a")
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
@@ -65,9 +65,13 @@ troca("<small class=\"qpos\" title=\"Posição da questão na página Questões 
 # comentário do curso + do Claude em cada alternativa
 troca("${fb&&q.coment[l]?`<div class=\"mut md cm\" style=\"margin-top:6px\">${md(q.coment[l])}</div>`:''}", "${fb?comentAlt(q,l):''}")
 # ponto de ensino do curso antes do CCQ do Claude
-troca("${pontoBloco(q)}${iaBloco(q)}", "${cursoBloco(q)}${claudeMdBloco(q)}${pontoBloco(q)}${iaBloco(q)}")
+troca("${pontoBloco(q)}${iaBloco(q)}", "${claudeMdBloco(q)}${cursoBloco(q)}${pontoBloco(q)}${iaBloco(q)}")
 # IA = Gemini
 troca("'CCQ e resumo rápido com o Claude ('+keyLab('ia')+')'", "'CCQ e resumo rápido com IA ('+keyLab('ia')+')'")
+# 06/12/2026: sem botões de CCQ na questão (Adicionar/Editar CCQ, "CCQ e resumo rápido com IA" e o atalho C); mantém "Criar flashcard"
+troca("<button class=\"b s\" ${iaBusy?'disabled':''} onclick=\"gerarIA('${q.id}')\">${iaBusy===q.id?'Gerando…':t?'Gerar de novo':'CCQ e resumo rápido com IA ('+keyLab('ia')+')'}</button>", "")
+troca("<div class=\"row\" style=\"margin-top:6px\"><button class=\"b s\" style=\"padding:5px 12px;font-size:.82rem\" onclick=\"pEdita('${q.id}')\">${t?'Editar':'Adicionar'} CCQ</button></div>", "")
+troca("    else if(keyIs(e,'ia')){if(ia[q.id])toast('O resumo já foi gerado e está salvo.');else gerarIA(q.id)}", "")
 troca("toast('O Claude não está disponível nesta janela.')", "toast('Cole a chave do Gemini em Banco › Chaves deste aparelho.')")
 troca("toast(e&&e.code==='not_granted'?'Permissão negada para usar o Claude.':'Não consegui gerar agora. Tente de novo.')",
       "toast(e&&e.code==='not_granted'?'Cole a chave do Gemini em Banco › Chaves deste aparelho.':'Não consegui gerar agora. Tente de novo.')")
@@ -106,7 +110,7 @@ troca("`<p class=\"mut\">${cfg.diario} questões do dia (a lista só muda à 00:
 js = js.replace("${layoutUI()}${pesosUI()}", "${modoProvaUI()}${layoutUI()}${pesosUI()}", 1)
 # sugestões 1–5
 troca("all.push(l);log.push(l);aplicaSrs(l);syncEst();persist(wkKey(l.t));", "all.push(l);log.push(l);aplicaSrs(l);syncEst();persist(wkKey(l.t));posResposta(q,l);")
-troca("${cursoBloco(q)}${claudeMdBloco(q)}${pontoBloco(q)}${iaBloco(q)}", "${bannerResp(q,r)}${blocoFeedback(q,r,`${cursoBloco(q)}${claudeMdBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}")
+troca("${claudeMdBloco(q)}${cursoBloco(q)}${pontoBloco(q)}${iaBloco(q)}", "${bannerResp(q,r)}${blocoFeedback(q,r,`${claudeMdBloco(q)}${cursoBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}")
 troca("  ${chipsHoje(agendados)}", "  ${metaProvaCard()}${chipsHoje(agendados)}")
 troca("const inc=x.qs.length/tot*100,", "const inc=(modoProva()?x.qs.reduce((a,q)=>a+({f:1,m:.6,d:.05}[q._d]??.6),0):x.qs.length)/tot*100,")
 # texto da sincronização

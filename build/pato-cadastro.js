@@ -135,6 +135,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     pr_prova: {},
     legendas: u.legendas || [],
     legendasCom: u.legendasCom || [],
+    curso: u.curso || null,
+    claudeMd: u.claude_md_suspeito ? '' : (u.claudeMd || u.claude_md || ''),
   });
   window.QUESTOES = listaBruta.map(dec);
   Q = window.QUESTOES;

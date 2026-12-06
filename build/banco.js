@@ -8,7 +8,7 @@ const bOrdena=L=>L.slice().sort((a,b)=>(a.n==null)-(b.n==null)||(a.n==null?0:b.n
 function comentAlt(q,l){
   const c=q.curso&&q.curso.coment&&q.curso.coment[l],k=q.coment&&q.coment[l];
   if(!c&&!k)return'';
-  return `<div class="cmw">${c?`<div class="mut md cm cmc"><span class="src">Curso</span>${md(c)}</div>`:''}${k?`<div class="mut md cm cmk"><span class="src">Claude</span>${md(k)}</div>`:''}</div>`;
+  return `<div class="cmw">${c?`<div class="mut md cm cmc">${md(c)}</div>`:''}${k?`<div class="mut md cm cmk">${md(k)}</div>`:''}</div>`;
 }
 function cursoBloco(q){
   const c=q.curso;if(!c)return prDadosBloco(q)+prTagsBloco(q);
@@ -71,7 +71,7 @@ function vBanco(){
 function claudeMdBloco(q){
   if(!q.claudeMd)return'';
   const P=iaParse(q.claudeMd);
-  return `<div class="ponto md pclaude"><div class="kick">Comentário do Claude</div>${md(P.rest)}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
+  return `<div class="ponto md pclaude"><div class="kick">Comentário</div>${md(P.rest)}${P.fl?`<div class="row" style="margin-top:6px"><button class="b s" onclick="mdFlash('${q.id}')">+ virar flashcard</button></div>`:''}</div>`;
 }
 function mdFlash(id){const q=QID[id],P=iaParse(q.claudeMd||'');if(!P.fl)return;const f=P.fl[0],v=P.fl[1];
   if(cards.some(c=>!c.x&&c.f===f&&c.v===v)){toast('Esse flashcard já existe.');return}
@@ -125,17 +125,13 @@ function pesosUI(){
 }
 
 // ===== layouts da tela da questão =====
-const LAYOUTS=[['compacto','Compacto (padrão) — abas em cima, painel de questões em faixa acima da questão'],['compfoco','Compacto + Foco — igual, sem cabeçalho (botão ⤢ Foco na questão)'],['otimizado','Otimizado — combina os outros conforme a tela'],['lado','2 · Lado a lado — imagem fixa à esquerda (PC/tablet)'],['foco','3 · Foco — tela cheia, sem cabeçalho nem painel'],['grade','4 · Alternativas em grade — curtas em 2 colunas'],['ajustada','5 · Imagem ajustada à tela — imagem ocupa só o espaço que sobra'],['original','Original do artefato']];
+const LAYOUTS=[['compacto','Compacto (padrão) — abas em cima, painel de questões em faixa acima da questão'],['otimizado','Otimizado — combina os outros conforme a tela'],['lado','2 · Lado a lado — imagem fixa à esquerda (PC/tablet)'],['grade','4 · Alternativas em grade — curtas em 2 colunas'],['ajustada','5 · Imagem ajustada à tela — imagem ocupa só o espaço que sobra'],['original','Original do artefato']];
 function aplicaLayout(){if(typeof qaBotao==="function")qaBotao();
-  const b=document.body,l=cfg.layout||'compacto';
+  const b=document.body,l=LAYOUTS.some(x=>x[0]===cfg.layout)?cfg.layout:'compacto';   // layout salvo que não existe mais (Foco) cai no padrão
   b.classList.toggle('emquiz',tela==='quiz');
   b.classList.toggle('emfc',tela==='fcstudy');
   LAYOUTS.forEach(([k])=>b.classList.toggle('lay-'+k,k===l));
-  let fb=document.getElementById('focoBtn');const foco=l==='foco'||l==='compfoco';
-  if(tela==='quiz'&&l!=='original'){if(!fb){fb=document.createElement('button');fb.id='focoBtn';b.appendChild(fb)}
-    fb.textContent=foco?'⤡ Sair do foco':'⤢ Foco';fb.title=foco?'Mostrar o cabeçalho e as abas':'Esconder o cabeçalho e as abas';
-    fb.onclick=()=>{cfg.layout=foco?(l==='foco'?'otimizado':'compacto'):'compfoco';persist('_est');render()}}
-  else if(fb)fb.remove();
+  document.getElementById('focoBtn')?.remove();   // botão Foco foi retirado
   if(tela==='quiz'||tela==='fcstudy')setTimeout(qCentraNum,0);
 }
 // 1.37.0: centraliza o número atual só dentro da faixa que rola na horizontal; nunca rola a página (pedido do Artur, 06/11/2026:

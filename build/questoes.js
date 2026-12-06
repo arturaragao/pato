@@ -54,7 +54,6 @@ function qAtalhos(){
   ${it(K('cut'),'riscar alternativa')}
   ${it(K('next')+'<kbd>Espaço</kbd>','próxima (depois de responder)')}
   ${it(K('edit'),'editar resposta')}
-  ${it(K('ia'),'CCQ e resumo com IA')}
   ${it(K('img'),'seleciona a 1ª imagem › de novo abre › de novo fecha')}
   ${it('<kbd>←</kbd><kbd>→</kbd>','com imagem selecionada: troca a imagem (<kbd>↓</kbd> ou <kbd>Esc</kbd> volta)')}
   ${it(K('zin')+K('zout')+K('zfit'),'imagem aberta: aumenta / diminui / ajusta')}
@@ -188,6 +187,6 @@ function qDis(q,r,fb,leitura){
   const txt=q.resposta?`<div class="ponto md"><div class="kick">Resposta esperada</div>${md(q.resposta)}</div>`:`<p class="mut"><b>Resposta esperada:</b> não cadastrada.</p>`;
   if(leitura)return txt;
   if(!r&&!(sess.rv&&sess.rv[q.id]))return `<div class="row" style="margin-top:10px"><button class="b" onclick="qDisVer()">Ver resposta esperada (Enter)</button></div>`;
-  return txt+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true,'certeza')">${keyLab('cert')} · Acertei — certeza</button><button class="b s" onclick="qDisResp(true,'duvida')">${keyLab('duv')} · Acertei — dúvida</button><button class="b s" onclick="qDisResp(true,'chute')">${keyLab('chu')} · Acertei — chute</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
+  return txt+(fb?'':claudeMdBloco(q))+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true,'certeza')">${keyLab('cert')} · Acertei — certeza</button><button class="b s" onclick="qDisResp(true,'duvida')">${keyLab('duv')} · Acertei — dúvida</button><button class="b s" onclick="qDisResp(true,'chute')">${keyLab('chu')} · Acertei — chute</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
 }
 if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);

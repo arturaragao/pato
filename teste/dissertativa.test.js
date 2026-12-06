@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const raiz=path.resolve(__dirname,'..');
 const fonte=fs.readFileSync(path.join(raiz,'build/questoes.js'),'utf8').replace(/\r\n/g,'\n');
 const trecho=fonte.slice(fonte.indexOf('function ehDis('),fonte.indexOf('if(typeof editar'));
-function ctx(sess){const calls=[],c={sess,md:s=>'<md>'+s+'</md>',esc:s=>s,keyLab:k=>'['+k+']',calls,responder:(...a)=>calls.push(a)};vm.createContext(c);vm.runInContext(trecho,c);return c}
+function ctx(sess){const calls=[],c={sess,md:s=>'<md>'+s+'</md>',esc:s=>s,keyLab:k=>'['+k+']',claudeMdBloco:q=>q.claudeMd?'<cm>'+q.claudeMd+'</cm>':'',calls,responder:(...a)=>calls.push(a)};vm.createContext(c);vm.runInContext(trecho,c);return c}
 const q={id:'x',tipo:'dissertativa',alts:{},gab:'dissertativa',resposta:'- achado A'};
 test('dissertativa: botão antes, resposta + Acertei/Errei depois, só resposta na leitura',()=>{
   let c=ctx({rv:{},resp:{}});
@@ -15,6 +15,8 @@ test('dissertativa: botão antes, resposta + Acertei/Errei depois, só resposta 
   h=c.qDis(q,{ok:true},true,false);assert.match(h,/achado A/);assert.doesNotMatch(h,/Acertei/);   // depois de responder o app mostra o resultado
   h=c.qDis(q,null,false,true);assert.match(h,/achado A/);assert.doesNotMatch(h,/Acertei|Ver resposta/);
   assert.match(c.qDis({...q,resposta:''},null,false,true),/não cadastrada/);
+  // comentário geral: aparece depois de ver a resposta esperada (antes dos botões); na leitura/depois de responder quem mostra é o bloco da tela
+  const qc={...q,claudeMd:'geral'};h=c.qDis(qc,null,false,false);assert.match(h,/<cm>geral<\/cm>[\s\S]*Acertei/);assert.doesNotMatch(c.qDis(qc,null,false,true),/<cm>/);assert.doesNotMatch(c.qDis(qc,{ok:true},true,false),/<cm>/);
 });
 test('montagem: shim aceita dissertativa sem alternativas e o app foi regenerado',()=>{
   const shim=fs.readFileSync(path.join(raiz,'shim.js'),'utf8');
