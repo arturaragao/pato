@@ -2,7 +2,7 @@ html{background:var(--bg)}/* 1.49: faixas das áreas seguras com o mesmo fundo d
 .versao{font-size:.62rem;font-weight:500;opacity:.6;margin-left:6px;letter-spacing:.02em;vertical-align:middle}
 .hr #rd_sync{display:none;white-space:nowrap}
 .hr #rd_sync.rd-erro{color:#fecdd3;opacity:1}.hr #rd_sync.rd-pend{color:#fde68a;opacity:1}.hr #rd_sync.rd-ok{color:#bbf7d0}
-#sync{cursor:pointer}#sync.pend{color:#fde68a;opacity:1}#sync.pend i{background:#fbbf24}#sync.err{color:#fecdd3;opacity:1}
+#sync{cursor:pointer;min-width:0;max-width:none}#sync span{display:none}#sync.pend{color:#fde68a;opacity:1}#sync.pend i{background:#fbbf24}#sync.err{color:#fecdd3;opacity:1}
 .rd-faixa{max-width:960px;margin:6px auto 0;padding:7px 12px;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:.84rem;font-weight:600;line-height:1.35}
 .rd-faixa.rd-fx-aviso{background:#fef3c7;color:#78350f;border:1px solid #f59e0b}
 .rd-faixa.rd-fx-erro{background:#ffe4e6;color:#881337;border:1px solid #f43f5e}
@@ -231,22 +231,10 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
 .fc-cab-bt{min-height:44px;padding:0 22px;font-weight:800}
 .fc-arv-cab{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:14px 0 6px}
 .fc-arv-cab h3{margin:0}
-.fc-arv{border:1px solid var(--bd);border-radius:12px;background:var(--card2);padding:4px 6px;margin-bottom:10px}
-.fc-no{display:flex;align-items:center;gap:2px;min-height:44px;padding-left:calc(var(--d,0)*16px)}
-.fc-no.d1{--d:1}.fc-no.d2{--d:2}
-.fc-no-ck{flex:none;position:relative;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
-.fc-no-ck::before{content:"";position:absolute;inset:12px;border:2px solid var(--mut);border-radius:6px;background:var(--card)}
-.fc-no-ck.on::before,.fc-no-ck.mx::before{background:var(--pri);border-color:var(--pri)}
-.fc-no-ck.on::after{content:"";position:absolute;left:18px;top:14px;width:6px;height:12px;border:solid var(--on-pri);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
-.fc-no-ck.mx::after{content:"";position:absolute;left:16px;top:20.5px;width:12px;height:3px;border-radius:2px;background:var(--on-pri)}
-.fc-no-nm{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--tx);font:600 .95rem/1.25 var(--fb);text-align:left;cursor:pointer}
-.fc-no.d0 .fc-no-nm{font-weight:800}
-.fc-no-nm span{min-width:0;overflow-wrap:anywhere}
-.fc-no-ch{flex:none;width:14px;font-style:normal;color:var(--mut);transition:transform .12s}
-.fc-no-nm[aria-expanded="true"] .fc-no-ch{transform:rotate(90deg)}
-.fc-no-ct{flex:none;display:flex;align-items:center;gap:6px;font-size:.78rem;white-space:nowrap;color:var(--mut)}
-.fc-no-ct b{color:var(--tx);font-size:.92rem}
-.fc-no-ct em{font-style:normal;font-weight:700}
+.fc-arv-nos{margin-top:6px}
+.fc-arv-bus{margin:6px 0}
+.fc-arv-bus input{flex:1 1 200px;min-width:0}
+.trw .ct em{font-style:normal;font-weight:700;font-size:.74rem;margin-left:6px}
 .fc-v{color:var(--bad)}.fc-nv{color:var(--pri-tx)}.fc-ok{color:var(--ok)}
 .fc-arv-res{font-size:.8rem;margin:0 0 8px}
 .fc-frente-lin{display:flex;justify-content:center;margin-top:8px}
@@ -264,7 +252,6 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   header nav button[data-k="tarefas"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='3'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E")}
   header nav button[data-k="fc"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='14' height='12' rx='2'/%3E%3Cpath d='M7 3h14v12'/%3E%3C/svg%3E")}
   header nav button[data-k="questoes"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Cpath d='m6.8 8 1.4 1.4L10.6 6.8M6.8 14.2l1.4 1.4 2.4-2.6M13.5 8h4M13.5 14.5h4'/%3E%3C/svg%3E")}
-  header nav button[data-k="estudar"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8l9-4 9 4-9 4z'/%3E%3Cpath d='M7 10.5V15c0 1.5 2.5 3 5 3s5-1.5 5-3v-4.5'/%3E%3C/svg%3E")}
   header nav button{-webkit-tap-highlight-color:transparent}
   body.kb-on header nav{display:none}
   body.kb-on .qa-fab{display:none!important}
@@ -290,7 +277,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   body .qa-fab{bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px}
   body.ed-foco .qa-fab{display:none!important}
   /* 3. busca no topo das Notas */
-  .nt-busca-bt{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:34px;min-height:32px;margin-left:auto}
+  .nt-busca-bt{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:34px;min-height:32px}   /* Radio 1.88.0: lupa a direita, ao lado do botao de opcoes (o margin-left:auto vai no Aa) */
   .nt-topo .b{min-width:34px;min-height:32px}
   .nt-inicio{min-height:32px}
   .nt-aba-bt{display:none!important}
@@ -303,7 +290,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .nt .nt-lat-acoes{flex-wrap:nowrap;gap:3px;overflow:visible;padding:0 0 8px}
   .nt .nt-lat-acoes button{flex:1 1 auto;min-width:0;min-height:34px;padding:0 5px;font-size:.74rem;line-height:1;border-radius:8px;background:var(--card2);color:var(--tx)}
   /* 7 (1.2.0, item 12): sem barra flutuante acima do teclado; o botao "Aa" da fileira de cima mostra/esconde a fileira de formatacao */
-  .nt-aa{display:inline-flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:-.02em}
+  .nt-aa{display:inline-flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:-.02em;margin-left:auto}
   .nt-aa[aria-pressed="true"]{background:color-mix(in srgb,var(--pri) 14%,var(--card2));color:var(--pri-tx)}
   .nt-topo:not(.fmt) .nt-barra-slot{display:none}
   .nt-topo.fmt{flex-wrap:wrap}
@@ -317,10 +304,10 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   /* toggle: seta centrada na 1a linha (summary: 3px + meia linha de 25,6px = 15,8px) e no recuo do texto dos outros blocos */
   body .nt-pm>[data-type="details"]{margin-left:-24px}
   .nt-pm .nt-seta{width:24px;height:32px;font-size:.7rem;line-height:32px}
-  /* flashcard: 4 notas (e "Mostrar resposta") sempre visiveis acima da barra de abas; "Frente" fica abaixo delas */
-  .fcg-fix,.fc-mostra{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:3;background:var(--bg);padding:8px 0 6px}
+  /* flashcard: as 4 notas sempre visiveis acima da barra de abas; "Frente" fica abaixo delas; "Mostrar resposta" fica parado no fim do cartao (Radio 1.88.0) */
+  .fcg-fix{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:3;background:var(--bg);padding:8px 0 6px}
   .fc-frente{min-height:36px}
-  .fc-no-ct em.fc-v,.fc-no-ct em.fc-nv{display:inline}
+  .trw .ct em.fc-v,.trw .ct em.fc-nv{display:inline}
   /* 9. imagens das notas em largura total (toque abre o #zoom) */
   .nt-img-wrap{width:100%!important}
   .nt-img{width:100%!important;max-width:100%}
@@ -380,4 +367,13 @@ main.pt-fade{animation:pt-fade .18s ease-out}
   .nt-pm p{margin:.5em 0}
   .nt .nt-img-wrap{margin:10px 0}
   .nt .nt-img{border-radius:10px}
+}
+/* Radio 1.88.0: sync so bolinha (verde/amarela) em celular e computador; selecao da grande area (circulo depois da contagem) e estado parcial; Notas no computador com fileira do topo na altura dos icones */
+#sync{cursor:pointer;min-width:0;max-width:none}#sync span{display:none}
+.trw.ar .ck{border-color:rgba(255,255,255,.75);opacity:.75}.trw.ar .ck.on{background:#fff;border-color:#fff;opacity:1}.trw.ar .ck.on::after{border-color:var(--pri)}.trw.ar .ct+.ck{margin-left:2px}
+.ck.part{border-color:var(--pri);opacity:1}.ck.part::after{content:"";position:absolute;left:2px;right:2px;top:50%;height:0;border-top:1.5px solid var(--pri)}.trw.ar .ck.part{border-color:#fff}.trw.ar .ck.part::after{border-top-color:#fff}
+@media(min-width:601px){
+  body .nt-topo{padding:0;margin-bottom:2px;gap:4px}
+  body .nt-topo .b,body .nt-topo .nt-inicio{min-height:28px;min-width:28px;padding-top:0;padding-bottom:0}
+  body .nt-barra button{min-height:28px;min-width:28px}
 }

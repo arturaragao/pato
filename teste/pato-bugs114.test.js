@@ -33,14 +33,20 @@ test('Pato 1.1.4: responder questao, trocar de aba e voltar a frente do flashcar
   });
 
   await t.test('2) Flashcards -> Questoes -> Flashcards mostra sempre a tela certa (nos dois sentidos)', async () => {
+    // 1.3.0: clicar na aba abre a tela inicial dela (não retoma sozinho); "Continuar" é que volta ao cartão/questão
     await nav('fc');
+    assert.equal(await ev('tela'), 'fc');
+    assert.match(await txt(), /Continuar/);
+    await ev('fcAbre()');
     assert.equal(await ev('tela'), 'fcstudy');
     assert.match(await txt(), /Frente 1|Frente 2/);
     await nav('questoes');
-    assert.equal(await ev('tela'), 'quiz');
-    assert.match(await txt(), /Questão 1\/2/, 'ao trocar para Questoes ainda aparece flashcard');
+    assert.equal(await ev('tela'), 'questoes');
+    assert.match(await txt(), /Temas e subtemas/);
     assert.doesNotMatch(await txt(), /Mostrar resposta/);
     await nav('fc');
+    assert.equal(await ev('tela'), 'fc');
+    await ev('fcAbre()');
     assert.equal(await ev('tela'), 'fcstudy');
     assert.match(await txt(), /Mostrar resposta|Frente \d/);
     assert.deepEqual(C.erros, []);
@@ -48,6 +54,8 @@ test('Pato 1.1.4: responder questao, trocar de aba e voltar a frente do flashcar
 
   await t.test('3) botao Frente: some o verso, sem registrar nota', async () => {
     await nav('fc');
+    await ev('fcAbre()');
+    await espera(300);
     assert.equal(await ev("!!document.querySelector('.fc-frente')"), false, 'botao so aparece depois de mostrar a resposta');
     await ev("[...document.querySelectorAll('button')].find(b=>/Mostrar resposta/.test(b.textContent)).click()");
     await ate("document.querySelector('.fc-frente')");

@@ -19,7 +19,7 @@ const linha = prefixo => { const i = app.indexOf(prefixo); assert.ok(i >= 0, 'li
 test('painel de páginas fecha ao abrir uma página no celular (e não mexe no PC)', () => {
   const mk = (movel, latMov) => {
     const cls = new Set(), attrs = {};
-    const corpo = { classList: { add: c => cls.add(c) } };
+    const corpo = { classList: { add: c => cls.add(c), remove() {} } };
     const ctx = { NT: { latMov }, ntMovel: () => movel, cls, attrs,
       document: { querySelector: s => s === '.nt-corpo' ? corpo : null, getElementById: id => id === 'nt_lat_bt' ? { setAttribute: (k, v) => { attrs[k] = v } } : null } };
     vm.runInNewContext(fn('ntLateralFechaMovel') + ';ntLateralFechaMovel()', ctx);
@@ -58,7 +58,7 @@ test('flashcard em revisão: "↺ Frente" vem DEPOIS dos 4 botões de nota e for
   assert.equal(src.split('class="fc-frente"').length - 1, 1, 'só um botão Frente');
   const rod = src.slice(src.indexOf('const avHtml='), src.indexOf('const barra=fcBarra()'));
   assert.ok(!rod.includes('fc-frente'), 'rodapé do cartão não tem mais o Frente');
-  assert.match(css, /\.fcg-fix,\.fc-mostra\{position:sticky;bottom:calc\(64px \+ env\(safe-area-inset-bottom/, 'notas e "Mostrar resposta" ficam acima da barra');
+  assert.match(css, /\.fcg-fix\{position:sticky;bottom:calc\(64px \+ env\(safe-area-inset-bottom/, 'notas e "Mostrar resposta" ficam acima da barra');
 });
 
 test('barra de abas do celular: sem esconder ao rolar, só some com o teclado aberto, e nada fica por baixo dela', () => {
@@ -98,8 +98,7 @@ test('aba Estudar do Pato: árvore Área > Tema > Subtema com nº de questões e
   deq(arv.areas[0].filhos.map(f => [f.label, f.n, f.resp, f.ok]), [['Arritmias', 2, 2, 1]]);
 });
 
-test('Estudar entra nas abas do Pato e usa a tela nova', () => {
-  assert.match(app, /const TABS=\[\['notas','Notas'\],\['tarefas','Tarefas'\],\['fc','Flashcards'\],\['estudar','Estudar'\],\['questoes','Questões'\]\];/);
-  assert.match(app, /estudar:vEstudarPt,/);
-  assert.match(css, /header nav button\[data-k="estudar"\]::before/);
+test('Questões é a tela do Estudar (aba Estudar saiu da navegação)', () => {
+  assert.match(app, /const TABS=\[\['notas','Notas'\],\['tarefas','Tarefas'\],\['fc','Flashcards'\],\['questoes','Questões'\]\];/);
+  assert.match(app, /questoes:vEstudarPt,/);
 });

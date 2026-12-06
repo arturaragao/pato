@@ -216,7 +216,7 @@ function bgDocs(){
         const alts=q.alts?Object.values(q.alts).join(' '):'';
         const com=typeof q.coment==='string'?q.coment:(q.coment&&typeof q.coment==='object'?Object.values(q.coment).join(' '):'');
         const nota=typeof pon!=='undefined'&&pon?.['n:'+q.id]?String(pon['n:'+q.id]):'';
-        const corpo=[q.enunciado,alts,com,q.claudeMd,nota].filter(Boolean).join(' ');
+        const corpo=[q.enunciado,alts,q.resposta,com,q.claudeMd,nota].filter(Boolean).join(' ');
         const meta=[bgArea(q),...(q.cl||[]),...(q.tags||[]),...(q.pr_tags||[])].filter(Boolean).join(' ');
         return {tipo:'questao',id:q.id,chave:'questao:'+q.id,titulo:'Questão '+(q.n??'—'),sub:['Questões',bgArea(q),...(q.cl||[]).slice(0,2)].filter(Boolean).join(' › '),corpo,tn:ntNorma('Questão '+(q.n??'')),cn:ntNorma(corpo+' '+meta),abre:()=>bgIrQuestao(q.id)};
       });

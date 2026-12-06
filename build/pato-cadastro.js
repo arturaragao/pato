@@ -120,6 +120,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     enunciado: u.enunciado || '',
     alts: u.alts || {},
     gab: u.gab || null,
+    tipo: u.tipo,
+    resposta: u.resposta || '',
     coment: (u.claude && u.claude.coment) || {},
     ponto: (u.claude && u.claude.ponto) || '',
     tags: Array.isArray(u.tags) ? u.tags : [],
@@ -131,8 +133,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     dif: u.dif || null,
     pr_tags: {},
     pr_prova: {},
-    legendas: [],
-    legendasCom: [],
+    legendas: u.legendas || [],
+    legendasCom: u.legendasCom || [],
   });
   window.QUESTOES = listaBruta.map(dec);
   Q = window.QUESTOES;
@@ -349,7 +351,7 @@ function ptQFiltradas() {
   return (Q || []).filter((q) => {
     if (ptQFiltroArea && (q.ar || '') !== ptQFiltroArea) return false;
     if (!busca) return true;
-    const txt = norm([q.enunciado, q.ar, ...(q.tags || [])].join(' '));
+    const txt = norm([q.enunciado, q.resposta, q.ar, ...(q.tags || [])].join(' '));
     return txt.includes(busca);
   });
 }
@@ -365,7 +367,7 @@ function vQuestoes() {
   const areas = [...new Set((Q || []).map((q) => q.ar).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const filtradas = ptQFiltradas();
   const comGab = filtradas.filter((q) => q.gab).length;
-  const blocosHtml = typeof bannerEst === 'function' ? bannerEst() : '';
+  const blocosHtml = ''; // 1.3.0: o estudo em andamento agora aparece no topo da tela de Questões (vEstudarPt); aqui fica só a gestão
 
   if (!Q.length) {
     return `${blocosHtml}<div class="card">
@@ -408,7 +410,7 @@ function vQuestoes() {
         </summary>
         <div class="bc">
           <p style="white-space:pre-wrap;margin-top:4px">${esc(q.enunciado)}</p>
-          ${['A', 'B', 'C', 'D', 'E'].filter((k) => q.alts?.[k]).map((k) => `<div style="margin:3px 0;${q.gab === k ? 'color:var(--ok);font-weight:600' : ''}">${k}) ${esc(q.alts[k])}${q.gab === k ? ' ✓' : ''}</div>`).join('')}
+          ${ehDis(q) ? qDis(q, null, false, true) : ''}${['A', 'B', 'C', 'D', 'E'].filter((k) => q.alts?.[k]).map((k) => `<div style="margin:3px 0;${q.gab === k ? 'color:var(--ok);font-weight:600' : ''}">${k}) ${esc(q.alts[k])}${q.gab === k ? ' ✓' : ''}</div>`).join('')}
           ${q.ponto ? `<p class="mut" style="margin-top:8px"><b>Comentário:</b> ${esc(q.ponto)}</p>` : ''}
           <div class="row" style="margin-top:10px">
             <button type="button" class="b s" onclick="iniciar(['${esc(q.id)}'],'estudo',false)">Responder</button>

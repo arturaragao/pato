@@ -243,6 +243,7 @@
     let r;
     try { r = await fetch(url, {
       ...opt, cache: "no-store",
+      signal: opt.signal || (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(opt.body ? 300000 : 90000) : undefined),   // 1.88.0: sem isto um fetch pendurado prendia a fila de sincronizacao por horas
       headers: { Authorization: "Bearer " + cred, Accept: opt.accept === "raw" ? "application/vnd.github.raw" : opt.accept || "application/vnd.github+json", ...(opt.body ? { "Content-Type": "application/json" } : {}), ...(opt.etag ? { "If-None-Match": opt.etag } : {}) },
     }); } catch (e) { window.BCBR.semRede = true; avisaSyncEstado(); throw e; }   // 1.42: falha de rede (mesmo com navigator.onLine verdadeiro) alimenta o indicador offline
     window.BCBR.semRede = false;
@@ -360,9 +361,9 @@
   // ---------- questões ----------
   const limpa = (s) => String(s ?? "").replace(/<span[^>]*>\s*\[\*?🖼[^\]]*\]\([^)]*\)\s*<\/span>/g, "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
   function adaptar(U) {
-    return U.filter((u) => u.alts && Object.keys(u.alts).length).map((u) => ({
+    return U.filter((u) => u.tipo === "dissertativa" || (u.alts && Object.keys(u.alts).length)).map((u) => ({
       id: u.id, n: u.n, grupo: null, enunciado: limpa(u.enunciado),
-      alts: Object.fromEntries(Object.entries(u.alts).map(([k, v]) => [k, limpa(v)])), gab: u.gab || null,
+      alts: Object.fromEntries(Object.entries(u.alts || {}).map(([k, v]) => [k, limpa(v)])), gab: u.gab || null, tipo: u.tipo || undefined, resposta: u.resposta || "",
       coment: (u.claude && u.claude.coment) || {}, ponto: (u.claude && u.claude.ponto) || "",
       tags: Array.isArray(u.tags) ? u.tags : [],
       imgs: (u.imgs || []).filter((f) => !f.startsWith("images/")).map((f) => "gh:" + f),

@@ -1,9 +1,13 @@
-// Pato app 1.2.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.3.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
   const DB_NOME = 'pato-fila', STORE = 'fila', LS_META = 'pato_fila_meta', LS_PROG = 'pato_fila_prog';
-  const DEZ_MIN = 10 * 60 * 1000, IDB_MS = 2500;
+  const CINCO_MIN = 5 * 60 * 1000, IDB_MS = 2500;
+  // Radio 1.88.0: backoff do reenvio automatico 30 s -> 60 s -> 2 min -> 4 min -> 5 min (teto).
+  const atrasoBackoff = (falhas) => Math.min(300000, 30000 * Math.pow(2, Math.max(0, Math.min(4, (falhas || 1) - 1))));
+  // Falha que exige acao (nao some sozinha com mais tentativas): a unica que ainda mostra a faixa discreta.
+  const erroPermanente = (msg) => /alteração preservada|Migração incompleta|Página ocupada|^GitHub 4(?!29)\d\d/.test(String(msg || ''));
   const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
   const fmtHora = (ms) => {
     const d = new Date(ms);
@@ -296,7 +300,7 @@
     if (!e) return '';
     if (e.chave || e.status === 401 || (e.status === 403 && !e.limite)) return 'Chave do GitHub inválida ou vencida → Config › Sincronização';
     if (e.limite || e.status === 429) return e.ate ? ('Limite do GitHub, tenta às ' + fmtHora(e.ate)) : 'Limite do GitHub';
-    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || (!e.status && (e.name === 'TypeError' || /fetch|network|offline|conex/i.test(e.message || '')))) return 'Sem internet';
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || (!e.status && (e.name === 'TypeError' || /fetch|network|offline|conex|timeout|aborted/i.test(e.message || '')))) return 'Sem internet';
     return String(e.message || 'Erro de sincronização');
   }
 
@@ -323,13 +327,9 @@
       mostrarFaixa = true;
       faixaTexto = texto + (n ? ` (${n} ${n === 1 ? 'pendente — salva neste PC' : 'pendentes — salvas neste PC'})` : '');
     } else if (limite) {
-      cls = 'err';
+      cls = 'pend';   // 1.88.0: limite do GitHub e temporario (a fila reenvia sozinha): so a bolinha amarela, sem faixa
       curto = 'Limite GitHub';
       texto = b.limiteMsg || ('Limite do GitHub, tenta às ' + fmtHora(b.pausaAte));
-      if (n > 0 && idade >= DEZ_MIN) {
-        mostrarFaixa = true;
-        faixaTexto = `${basePend} · ${texto}`;
-      }
     } else if (volatil) {
       cls = 'err';
       curto = 'Pendente';
@@ -341,10 +341,10 @@
       const semRedeErr = erroRaw && /^Sem internet/i.test(erroRaw);
       curto = enviando ? 'Salvando…' : (n === 1 ? '1 pendente' : `${n} pendentes`);
       texto = offline ? `${basePend} · Sem internet` : enviando ? 'Salvando…' : (erroRaw && !semRedeErr ? `${basePend} · ${erroRaw}` : basePend);
-      if (idade >= DEZ_MIN) {
+      // 1.88.0: sem faixa de pendencia (a fila reenvia sozinha; o unico sinal e a bolinha amarela). Faixa so para falha permanente.
+      if (!offline && !enviando && idade >= CINCO_MIN && erroPermanente(erroRaw)) {
         mostrarFaixa = true;
-        const mins = Math.max(10, Math.floor(idade / 60000));
-        faixaTexto = `${basePend} (há ${mins} min)` + (offline ? ' · Sem internet' : erroRaw ? ' · ' + erroRaw : '');
+        faixaTexto = `Uma alteração não pôde ser enviada (${erroRaw}); continua salva neste PC.`;
       }
     } else if (offline) {
       cls = 'pend';
@@ -397,6 +397,7 @@
     if (el) {
       el.className = est.cls;
       el.title = est.texto;
+      el.setAttribute('aria-label', est.texto);   // 1.88.0: so a bolinha fica visivel; o texto fica para leitor de tela/title
       const sp = el.querySelector('span');
       const lbl = est.curto || est.texto;
       if (sp && sp.textContent !== lbl) sp.textContent = lbl;
@@ -431,8 +432,8 @@
       const espera = Math.max(1000, (b.pausaAte || Date.now() + 60000) - Date.now() + 500);
       agendaRetry(espera);
     } else if (!(e?.chave || e?.status === 401 || e?.status === 403)) {
-      const espera = e?.status >= 500 ? Math.min(300000, 30000 * Math.pow(2, Math.min(3, falhasSeguidas - 1))) : 30000;
-      if (e?.status >= 500) backoffAte = Date.now() + espera;
+      const espera = atrasoBackoff(falhasSeguidas);
+      backoffAte = Date.now() + espera;
       agendaRetry(espera);
     }
     atualizaUI();
@@ -677,6 +678,7 @@
     registraHidratador, registraDrenador, exportarObjeto,
     conectaProgresso, persisteProgresso, confirmaProgresso, revProgresso,
     estadoSnap, estadoMudou, marcaEstadoLimpo, reconciliaRemoto,
+    atrasoBackoff, erroPermanente,
     _mem: memMap,
   };
 
@@ -690,6 +692,7 @@
     });
     window.addEventListener('offline', atualizaUI);
     window.addEventListener('pageshow', () => { if (contar()) tentarAgora('pageshow'); });
+    window.addEventListener('focus', () => { if (contar()) tentarAgora('pageshow'); });   // 1.88.0: ao focar a janela
     window.addEventListener('beforeunload', (e) => {
       if (typeof ntAntes === 'function') ntAntes();
       if (temPendencia()) {
@@ -983,19 +986,23 @@ function criarSyncNotas(o){
   // Remove legado só depois de reler cada arquivo e achar todos os ids de bloco.
   async function confirmaBlocos(p){const f=await ler(caminho(p.id)),ids=new Set(blocosDe(f.d?.doc).map(chaveB));
     if(!blocosDe(p.doc).every(b=>docVazio({blocos:[b]})||ids.has(chaveB(b))))throw Error('Migração incompleta; plano preservado.')}
+  let gerEnvio=0;   // 1.88.0: envio abandonado pelo vigia não mexe mais em `erro`
   async function enviar(){
-    clearTimeout(timer);if(voo)return voo;
+    clearTimeout(timer);if(voo)return voo;const g=++gerEnvio;
     const executar=async()=>{await hidratarFila();await filaWrites;carregarFila();if(!pend.size)return true;if(o.podeEnviar&&!o.podeEnviar())return false;try{
       // Snapshot: edição durante PUT tem outro rev e nunca é retirada por esta confirmação.
       for(const e of [...pend.values()].sort((a,b)=>a.em-b.em||a.rev.localeCompare(b.rev))){
-        const confirmado=await gravar(clone(e.p));ultima=Date.now();erro='';
+        const confirmado=await gravar(clone(e.p));ultima=Date.now();if(g===gerEnvio)erro='';
         if(pend.get(e.k)?.rev===e.rev){pend.delete(e.k);try{if(JSON.parse(o.storage?.getItem(e.k)||'null')?.rev===e.rev)o.storage.removeItem(e.k)}catch(x){}
           removeFilaIdb(e.k);
           if(e.p.excluida)abertas.delete(e.p.id);else if((abertas.has(e.p.id)||e.p.doc)&&confirmado?.d)abertas.set(e.p.id,clone(confirmado.d));
           if(confirmado?.d)cache('notas:pagina:'+e.p.id,{sha:confirmado.sha,p:confirmado.d});}
       }return true;
-    }catch(e){erro=msgErro(e);o.aoFalhar?.(e);return false}};
-    voo=(o.trava?o.trava(executar):executar()).finally(()=>{voo=null;mudou();if(pend.size&&!erro&&(!o.podeEnviar||o.podeEnviar())){clearTimeout(timer);timer=setTimeout(enviar,0)}});return voo;
+    }catch(e){if(g===gerEnvio){erro=msgErro(e);o.aoFalhar?.(e)}return false}};
+    // 1.88.0: vigia — um PUT/lock pendurado nunca mais prende a fila (antes `voo` ficava preso e nada reenviava por horas).
+    const exec=o.trava?o.trava(executar):executar();let tmV=null;
+    const vigia=new Promise(ok=>{if(typeof setTimeout!=='function')return;tmV=setTimeout(()=>{erro='Envio demorou demais; nova tentativa automática.';try{o.aoFalhar?.(Object.assign(Error(erro),{timeout:true}))}catch(x){}gerEnvio++;ok(false)},o.limiteEnvioMs||360000);if(typeof tmV?.unref==='function')tmV.unref()});
+    voo=Promise.race([exec.finally(()=>clearTimeout(tmV)),vigia]).finally(()=>{voo=null;mudou();if(pend.size&&!erro&&(!o.podeEnviar||o.podeEnviar())){clearTimeout(timer);timer=setTimeout(enviar,0)}});return voo;
   }
   // Versões: commits do arquivo da página; {plano:true} lê o histórico anterior à 1.48 (notasDoc / notasPaginas em semana/plano.json).
   async function versoes(id,opt={}){
@@ -2432,7 +2439,7 @@ window.addEventListener('keydown',e=>{
   const t=e.target;if(/INPUT|SELECT|TEXTAREA/.test(t.tagName)||t.isContentEditable)return;
   const z=document.getElementById('zoom');if(z&&!z.hidden)return;
   const o=tabsOrdenadas().map(x=>x[0]);if(!o.length)return;
-  const ativa=tela==='quiz'?'questoes':tela==='fim'?'estudar':tela==='rt'?'hoje':tela==='fcstudy'?'fc':tela;
+  const ativa=tela==='quiz'?'questoes':tela==='fim'?'questoes':tela==='rt'?'hoje':tela==='fcstudy'?'fc':tela;
   let i=o.indexOf(ativa);if(i<0)i=0;
   e.preventDefault();go(o[(i+(e.shiftKey?-1:1)+o.length)%o.length]);
 });
@@ -4403,7 +4410,7 @@ function vNotas(){
   NT.eraFoco=!!NT.ed&&!!NT.el&&NT.el.contains(document.activeElement);   // a aba é redesenhada: devolve o foco ao editor
   setTimeout(ntMonta,0);
   const lat=ntLateralAberta(),trilha=ntTrilhaHtml(),navHtml=ntNavLatHtml(),latTrilha=(trilha||navHtml)?`<div class="nt-lat-trilha">${trilha}${navHtml}</div>`:'';
-  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo${ntFmtOn()?' fmt':''}"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><button type="button" class="b s nt-busca-bt" aria-label="Buscar" title="Buscar" onclick="bgAbre()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-aa" id="nt_aa" aria-label="Formatação do texto" title="Mostrar ou esconder a formatação" aria-pressed="${ntFmtOn()}" onclick="ntFmtAlterna(this)">Aa</button><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">↗</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.prel?`<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-titulo-wrap">${latTrilha}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(NT.paginaDados?.titulo||'')}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}`}</div></div></div>`;
+  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo${ntFmtOn()?' fmt':''}"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-aa" id="nt_aa" aria-label="Formatação do texto" title="Mostrar ou esconder a formatação" aria-pressed="${ntFmtOn()}" onclick="ntFmtAlterna(this)">Aa</button><button type="button" class="b s nt-busca-bt" aria-label="Buscar" title="Buscar" onclick="bgAbre()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">↗</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.prel?`<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-titulo-wrap">${latTrilha}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(NT.paginaDados?.titulo||'')}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}`}</div></div></div>`;
 }
 
 // ===== Páginas (1.41): bloco-link, dados, painel flutuante, barra lateral =====
@@ -4666,7 +4673,7 @@ async function ntPainelAbre(id,bloco,op={}){
   if(sai&&!op.restaura&&!op.semPilha){
     NTN.pilha.push(sai);NTN.fut.length=0;NTN.seq++;
     try{if(history.state?.ntPeek||history.state?.ntLat){NT.latHist=false;history.replaceState({ntSeq:NTN.seq},'',ntAbaUrl(id))}else history.pushState({ntSeq:NTN.seq},'',ntAbaUrl(id))}catch(e){}
-  }
+  }else if(history.state?.ntLat){try{NT.latHist=false;history.replaceState({ntSeq:NTN.seq},'',location.href)}catch(e){}}
   NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
   const jaNotas=typeof tela!=='undefined'&&tela==='notas'&&!NT.prel&&!NT.laudos&&!!document.querySelector('.nt-conteudo #nt_titulo');
   try{
@@ -4762,8 +4769,8 @@ const ntLatClamp=w=>Math.max(180,Math.min(480,Math.round(w)||230));
 const ntLatW=()=>{try{return ntLatClamp(+localStorage.getItem(NT_LATW)||230)}catch(e){return 230}};
 // 1.2.0: no celular, abrir uma página fecha o painel flutuante de páginas (sem esperar o redesenho)
 function ntLateralFechaMovel(){
-  if(!ntMovel()||!NT.latMov)return;NT.latMov=false;
-  document.querySelector('.nt-corpo')?.classList.add('lat-off');document.getElementById('nt_lat_bt')?.setAttribute('aria-expanded','false');
+  if(!ntMovel()||!NT.latMov)return;NT.latMov=false;NT.latHist=false;
+  document.querySelector('.nt-corpo')?.classList.remove('lat-hover');document.querySelector('.nt-corpo')?.classList.add('lat-off');document.getElementById('nt_lat_bt')?.setAttribute('aria-expanded','false');
 }
 function ntLateralAlterna(){
   const corpo=document.querySelector('.nt-corpo');if(!corpo)return;
@@ -6617,7 +6624,7 @@ function bgDocs(){
         const alts=q.alts?Object.values(q.alts).join(' '):'';
         const com=typeof q.coment==='string'?q.coment:(q.coment&&typeof q.coment==='object'?Object.values(q.coment).join(' '):'');
         const nota=typeof pon!=='undefined'&&pon?.['n:'+q.id]?String(pon['n:'+q.id]):'';
-        const corpo=[q.enunciado,alts,com,q.claudeMd,nota].filter(Boolean).join(' ');
+        const corpo=[q.enunciado,alts,q.resposta,com,q.claudeMd,nota].filter(Boolean).join(' ');
         const meta=[bgArea(q),...(q.cl||[]),...(q.tags||[]),...(q.pr_tags||[])].filter(Boolean).join(' ');
         return {tipo:'questao',id:q.id,chave:'questao:'+q.id,titulo:'Questão '+(q.n??'—'),sub:['Questões',bgArea(q),...(q.cl||[]).slice(0,2)].filter(Boolean).join(' › '),corpo,tn:ntNorma('Questão '+(q.n??'')),cn:ntNorma(corpo+' '+meta),abre:()=>bgIrQuestao(q.id)};
       });
@@ -7024,7 +7031,7 @@ function taxo(t){const n=norm(t);if(_tx[n])return _tx[n];
   return _tx[n]=r}
 const DIMS=[['m','Método de imagem'],['o','Órgão'],['t','Tema / doença'],['p','Tipo de conteúdo']];
 function classTags(q){q._x={m:[],o:[],t:[],p:[],g:[]};q.tags.filter(t=>!isMeta(t)).forEach(t=>{const x=taxo(t);if(x.d!=='a'&&!q._x[x.d].includes(x.v))q._x[x.d].push(x.v)});if(METODOS_DADOS)q._x.m=[...new Set((METODOS_DADOS.q[q.id]||[]).filter(v=>METODOS_DADOS.ordem.includes(v)))];if(q.cl&&q.cl.length){q._x.o=[];q._x.t=[q.cl.slice(0,2).join(' › ')]}}
-const posDe=q=>q.n??1e5; // posição da questão na página "Questões" do Notion (1 = primeira)
+const posDe=q=>parseInt(q.n)||1e5; // posição da questão na página "Questões" do Notion (1 = primeira)
 const etapaDe=q=>{const t=q.tags.map(norm);return t.includes('teorico-pratica')?'prática':t.includes('teorica')?'teórica':'?'};
 const anoDe=q=>(q.tags.find(t=>/^20\d\d$/.test(t))||'');
 
@@ -7418,12 +7425,13 @@ function tabsOrdenadas(){const base=TABS.map(t=>t[0]),o=(cfg.tabs||[]).filter(k=
 })();
 
 // ===== telas =====
-const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['estudar','Estudar'],['questoes','Questões']];
-function go(t,s){if(tela==='notas'&&typeof ntAntes==='function')ntAntes();if(t==='questoes'&&qAbre())return;if(t==='fc'&&!s&&fcAbre())return;if(t==='tarefas')smkIni();if(tela!==t)setTimeout(()=>{if(typeof ptFade==='function')ptFade()},0);tela=t;sub=s??null;render();scrollTo(0,0)}
+const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões']];
+function goAba(k){go.aba=true;try{go(k)}finally{go.aba=false}}
+function go(t,s){if(tela==='notas'&&typeof ntAntes==='function')ntAntes();if(t==='estudar')t='questoes';if(t==='fc'&&!s&&!go.aba&&fcAbre())return;if(t==='tarefas')smkIni();if(tela!==t)setTimeout(()=>{if(typeof ptFade==='function')ptFade()},0);tela=t;sub=s??null;render();scrollTo(0,0)}
 function render(){aplicaLayout();aplicaTema();
   const ativa=tela==='quiz'?'questoes':tela==='fim'?'':tela==='rt'?'hoje':tela==='fcstudy'?'fc':tela;
-  $('#nav').innerHTML=tabsOrdenadas().map(([k,n])=>`<button data-k="${k}" class="${ativa===k?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
-  const f={hoje:vHoje,agenda:vAgenda,rt:vRT,estudar:vEstudarPt,painel:vPainel,banco:vBanco,config:vConfig,quiz:vQuizQ,questoes:vQuestoes,fim:vFim,fc:vFc,fcstudy:vFcStudy,semana:vSemana,tarefas:vTarefas,notas:vNotas}[tela];
+  $('#nav').innerHTML=tabsOrdenadas().map(([k,n])=>`<button data-k="${k}" class="${ativa===k?'on':''}" onclick="goAba('${k}')">${n}</button>`).join('');
+  const f={hoje:vHoje,agenda:vAgenda,rt:vRT,estudar:vEstudarPt,painel:vPainel,banco:vBanco,config:vConfig,quiz:vQuizQ,questoes:vEstudarPt,fim:vFim,fc:vFc,fcstudy:vFcStudy,semana:vSemana,tarefas:vTarefas,notas:vNotas}[tela];
   document.getElementById('cfg_btn')?.classList.toggle('on',tela==='config');qPinta(f());
   if(tela==='quiz'&&sess?.sim)tick();
 }
@@ -7536,6 +7544,7 @@ function vRT(){
 // ---- estudar ----
 let fl={area:'',etapa:'',status:'novas',dif:'',n:20,modo:'misto',sel:{m:[],o:[],t:[],p:[],g:[],c:[]},tagq:'',open:{},tagEd:false,op:null,opv:''};
 function setSel(d,v){const a=fl.sel[d],k=a.indexOf(v);k<0?a.push(v):a.splice(k,1);render()}
+function setSelC(v){fl.sel.c=selToggle(fl.sel.c,v);render()}
 const nSel=()=>Object.values(fl.sel).reduce((a,b)=>a+b.length,0);
 const pk=q=>q._a+'|'+(q.cl||[]).join('|')+'|';
 const selOk=q=>(!fl.sel.c||!fl.sel.c.length||fl.sel.c.some(k=>pk(q).startsWith(k)))&&DIMS.every(([d])=>!fl.sel[d].length||fl.sel[d].some(v=>q._x[d].includes(v)))&&(!fl.sel.g.length||fl.sel.g.some(v=>{const [a,o]=v.split('|');return areasDe(q).includes(a)&&(o===''?!q._x.o.length:q._x.o.includes(o))}));
@@ -7581,24 +7590,35 @@ function trOpsO(o){return fl.tagEd?`<span class="tgo" role="button" tabindex="0"
 function selBar(){
   const lab=(d,v)=>d==='c'?v.split('|').filter(Boolean).map((s,i)=>i?s:AREA_BY[s].nome).join(' › '):d==='g'?AREA_BY[v.split('|')[0]].nome+' · outros temas':d==='o'?dn('o',v):v,L=[...DIMS.map(x=>x[0]),'g','c'].flatMap(d=>fl.sel[d].map(v=>[d,v]));if(!L.length)return '';
   return `<div class="selbar"><span class="mut">Filtros:</span>${L.map(([d,v])=>`<span class="tag on">${esc(lab(d,v))}<span class="tgx" role="button" tabindex="0" title="Tirar filtro" onclick="setSel('${d}',${ek(v)})">${XSVG}</span></span>`).join('')}</div>`}
+// ===== árvore compartilhada (1.88.0): Estudar e Flashcards usam o mesmo HTML/CSS (.arv/.trw/.ck); seleção por prefixo de chave "area|tema|sub|" =====
+// estado de um nó: 'on' (ele ou um ancestral marcado), 'part' (só descendentes marcados) ou ''
+function selEstado(sel,k){let parc=false;for(const x of sel){if(k.startsWith(x))return 'on';if(x.startsWith(k))parc=true}return parc?'part':''}
+// marcar um nó (a grande área inclusive) marca tudo dentro e absorve filhos já marcados; já coberto por ancestral: não muda
+function selToggle(sel,k){return sel.includes(k)?sel.filter(x=>x!==k):sel.some(x=>k.startsWith(x))?sel.slice():[...sel.filter(x=>!x.startsWith(k)),k]}
+function arvNos(raiz,o){
+  const arg=o.arg||ek,qn=o.qn||'',mt=(n,d)=>!!qn&&norm(o.nm(n,d)).includes(qn);
+  const hit=(n,d)=>mt(n,d)||o.kids(n).some(c=>hit(c,d+1));
+  const node=(n,d,anc)=>{const me=mt(n,d);if(qn&&!anc&&!hit(n,d))return '';
+    const kids=o.kids(n),leaf=!kids.length,k=o.key(n),key=arg(k),est=o.est(k),on=est==='on';
+    const open=qn?true:o.open(n),ops=o.ops?o.ops(n,d,key):'';
+    const ck=`<span class="ck ${est}" role="checkbox" aria-checked="${on?'true':est==='part'?'mixed':'false'}" title="Filtrar por este tema" onclick="stp(event);${o.selJs(key)}"></span>`;
+    if(leaf&&d>0)return `<div class="trw lf ${on?'on':''}" role="button" tabindex="0" data-k="${esc(k)}" onclick="${o.selJs(key)}">${ck}<span class="nm">${esc(o.nm(n,d))}</span>${ops}<span class="ct">${o.ct(n)}</span></div>`;
+    const cls=d===0?'ar':d===1?'og':'sg';
+    return `<div class="trw ${cls} ${open?'op':''}" role="button" tabindex="0" data-k="${esc(k)}" onclick="${o.tglJs(key,leaf)}"><i>▸</i><span class="nm">${esc(o.nm(n,d))}</span>${ops}<span class="ct">${o.ct(n)}</span>${ck}</div>`+
+      (open?`<div class="${d===0?'trb':'trl'}">${kids.map(c=>node(c,d+1,anc||me)).join('')||'<span class="mut">Sem temas.</span>'}</div>`:'')};
+  return raiz.map(n=>node(n,0,false)).join('');
+}
 // ---- árvore: grande área > tema > subtema > assunto (campo "cl" de cada questão) ----
 function arvoreTags(){
   const qn=norm(fl.tagq||''),R={};
   Q.forEach(q=>{if(!q.gab)return;const a=q._a;if(a==='usg'||!AREA_BY[a]?.nome||fl.area&&a!==fl.area)return;
     let N=R,k='';[a,...(q.cl&&q.cl.length?q.cl:['Sem classificação'])].forEach(s=>{k+=s+'|';const n=N[s]??={k,s,ids:new Set(),c:{}};n.ids.add(q.id);N=n.c})});
-  const nm=(n,d)=>d===0?AREA_BY[n.s].nome:n.s,mt=(n,d)=>!!qn&&norm(nm(n,d)).includes(qn);
-  const hit=(n,d)=>mt(n,d)||Object.values(n.c).some(c=>hit(c,d+1));
-  const node=(n,d,anc)=>{const me=mt(n,d);if(qn&&!anc&&!hit(n,d))return '';
-    const kids=Object.values(n.c).sort((x,y)=>y.ids.size-x.ids.size||x.s.localeCompare(y.s)),leaf=!kids.length;
-    const open=qn?true:!!fl.open[n.k],on=fl.sel.c.includes(n.k),key=ek(n.k);
-    const ck=`<span class="ck ${on?'on':''}" role="checkbox" aria-checked="${on}" title="Filtrar por este tema" onclick="stp(event);setSel('c',${key})"></span>`;
-    const ops=!fl.tagEd?'':d===0?(n.s!=='sem'?`<span class="tgo" role="button" tabindex="0" title="Renomear grande área" onclick="stp(event);labOp('a','${n.s}')">✎</span>`:''):`<span class="tgo" role="button" tabindex="0" title="Renomear em todas as questões" onclick="stp(event);clOp(${key})">✎</span>`;
-    if(leaf&&d>0)return `<div class="trw lf ${on?'on':''}" role="button" tabindex="0" onclick="setSel('c',${key})">${ck}<span class="nm">${esc(n.s)}</span>${ops}<span class="ct">${n.ids.size}</span></div>`;
-    const cls=d===0?'ar':d===1?'og':'sg';
-    return `<div class="trw ${cls} ${open?'op':''}" role="button" tabindex="0" onclick="tgl(${key})"><i>▸</i><span class="nm">${esc(nm(n,d))}</span>${ops}<span class="ct">${n.ids.size}</span>${d>0?ck:''}</div>`+
-      (open?`<div class="${d===0?'trb':'trl'}">${kids.map(c=>node(c,d+1,anc||me)).join('')||'<span class="mut">Sem temas.</span>'}</div>`:'')};
+  const nm=(n,d)=>d===0?AREA_BY[n.s].nome:n.s;
   const pos=a=>{const i=ORDEM_AREAS_ESTUDAR.indexOf(a);return i<0?ORDEM_AREAS_ESTUDAR.length:i};
-  const html=Object.values(R).sort((x,y)=>pos(x.s)-pos(y.s)||y.ids.size-x.ids.size).map(n=>node(n,0,false)).join('');
+  const raiz=Object.values(R).sort((x,y)=>pos(x.s)-pos(y.s)||y.ids.size-x.ids.size);
+  const html=arvNos(raiz,{qn,nm,kids:n=>Object.values(n.c).sort((x,y)=>y.ids.size-x.ids.size||x.s.localeCompare(y.s)),ct:n=>n.ids.size,open:n=>!!fl.open[n.k],key:n=>n.k,
+    tglJs:key=>`tgl(${key})`,selJs:key=>`setSelC(${key})`,est:k=>selEstado(fl.sel.c,k),
+    ops:(n,d,key)=>!fl.tagEd?'':d===0?(n.s!=='sem'?`<span class="tgo" role="button" tabindex="0" title="Renomear grande área" onclick="stp(event);labOp('a','${n.s}')">✎</span>`:''):`<span class="tgo" role="button" tabindex="0" title="Renomear em todas as questões" onclick="stp(event);clOp(${key})">✎</span>`});
   return `${opPainel()}${selBar()}<div class="arv">${html||'<p class="mut">Nenhum tema encontrado.</p>'}</div>`}
 const clParse=s=>String(s||'').split('>').map(x=>x.trim()).filter(Boolean);
 function clOp(k){fl.op={k:'cl',v:k};fl.opv=k.split('|').filter(Boolean).pop();render();setTimeout(()=>{const e=$('#op_in');if(e){e.focus();e.select()}},0)}
@@ -7859,7 +7879,7 @@ function vQuiz(){
   ${qEnunciado(q,imgs)}${alts}
   ${precisaConf()?`<div class="conf"><p class="mut">Quão seguro você está de ${sel})?</p><button class="b" onclick="responder('${sel}','certeza')">${keyLab('cert')} · Certeza</button><button class="b s" onclick="responder('${sel}','duvida')">${keyLab('duv')} · Dúvida</button><button class="b s" onclick="responder('${sel}','chute')">${keyLab('chu')} · Chute</button></div>`:''}
   ${sess.sim&&r&&!precisaConf()?`<p class="mut">Resposta registrada (${r.conf}). Para trocar, escolha outra alternativa.</p>`:''}
-  ${fb?`<div style="margin-top:10px"><b style="color:var(--${r.ok?'ok':'bad'})">${r.ok?'Acertou':'Errou · gabarito '+q.gab}</b> <span class="mut">(${r.conf})</span>
+  ${fb?`<div style="margin-top:10px"><b style="color:var(--${r.ok?'ok':'bad'})">${r.ok?'Acertou':'Errou'+(q.tipo==='dissertativa'?'':' · gabarito '+q.gab)}</b> <span class="mut">(${r.conf})</span>
    ${bannerResp(q,r)}${blocoFeedback(q,r,`${cursoBloco(q)}${claudeMdBloco(q)}${pontoBloco(q)}${iaBloco(q)}`)}<div class="imgs">${imgsC}</div>
    <div class="row"><button class="b" onclick="proxima()">${last?'Finalizar':'Próxima ('+keyLab('next')+')'}</button><button class="b s" onclick="editar()">Editar resposta (${keyLab('edit')})</button></div></div>`:''}
   </div><div class="row">${sess.modo==='estudo'&&!sess.sim?`<button class="b s" onclick="salvaEst();go('estudar')">Salvar e sair</button>`:''}<button class="b s" onclick="terminar()">Encerrar</button>${fb?`<select id="q_area" onchange="reclass('${q.id}',this.value)"><option value="">Corrigir área…</option>${AREAS.map(a=>`<option value="${a.id}">${a.nome}</option>`).join('')}</select>`:''}
@@ -7960,7 +7980,7 @@ const cardBy=id=>cards.find(c=>c.id===id);
 const fcAtivos=()=>cards.filter(c=>!c.x&&!fst(c.id)[6]);
 const FC_HOJE_META=100,FC_BLOCO_TAM=25;
 const fcDKey=t=>typeof dKey==='function'?dKey(t):(()=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
-let fcSelTemas=new Set(),fcArvAberto=new Set(),fcNos=[];   // 1.2.0: árvore de temas (folhas marcadas, nós abertos, nós desenhados)
+let fcSelTemas=new Set(),fcArvAberto=new Set(),fcNos=[],fcArvQ='';   // 1.2.0: árvore de temas (folhas marcadas, nós abertos, nós desenhados)
 let fcTema='',fcImg='todos',fcGrpAberto=false,fcSec={tags:false,add:false,nav:false};var _fcMetaCache=null,_fcIncidCache=null;
 function fcMetaLimpa(){_fcMetaCache=null;_fcIncidCache=null}
 const fcQCards=()=>{const x=typeof window!=='undefined'&&window.FC_QUESTOES;return Array.isArray(x)?x:(x&&Array.isArray(x.cards)?x.cards:[])};
@@ -8908,10 +8928,12 @@ function fcSusp(id){const s=fst(id).slice();s[6]=s[6]?0:1;s[5]=Date.now();fcs[id
 function fcDel(id){if(fcDelId!==id){fcDelId=id;render();return}fcDelId=null;const c=cardBy(id);c.x=1;c.u=Date.now();delete c._rs;persist('c:'+hk(id,32));render();toast('Cartão excluído')}
 function fcBannerBlocos(){
   const ab=fcBlocosAbertos();if(!ab.length)return '';
-  return ab.map(b=>{
+  const cards=ab.map(b=>{
     const ok=b.ids.filter(id=>b.resp?.[id]?.ok).length,dt=b.u?new Date(b.u).toLocaleString('pt-BR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
     return `<div class="iab" style="margin:10px 0"><div class="kick">${b.titulo?esc(b.titulo):'Bloco em andamento'}</div><p style="margin:6px 0">${b.feitas} de ${b.n} feitos${b.feitas?` · ${pct(ok,b.feitas)}% de acerto`:''} · parou no cartão ${(b.i||0)+1}${dt?` · salvo em ${dt}`:''}</p><div class="row"><button class="b" onclick="fcRetoma('${esc(b.id)}')">Continuar</button><button class="b s" onclick="fcDescarta('${esc(b.id)}')">Descartar</button></div></div>`;
-  }).join('');
+  });
+  // Pato 1.3.0: só o último bloco fica visível; os outros num recolhível
+  return typeof ptBlocosRetratil==='function'?ptBlocosRetratil(cards.join(''),'fc'):cards.join('');
 }
 function fcAgrupaTemas(lista){
   const areas=new Map(),sem={n:0,com:0,sem:0};
@@ -8991,16 +9013,24 @@ function fcSelRotulo(arv){   // nomes dos nós inteiros marcados (até 2 + "+N")
   arv.areas.forEach(v);if(arv.sem&&fcSelTemas.has('__sem__'))L.push('Sem tema');
   return L.length>2?L.slice(0,2).join(', ')+' +'+(L.length-2):L.join(', ');
 }
+// Radio 1.88.0: mesma arvore/CSS da aba Questões (arvNos de fonte/artefato-app.js): busca, circulos de selecao (grande area inclusive), estado parcial, filtros em linha
+let fcNoMapa=new Map(),fcNoRaiz=[];
+const fcNoEst=o=>{const s=o.folhas.filter(k=>fcSelTemas.has(k)).length;return !s?'':s===o.folhas.length?'on':'part'};
 function fcArvoreHtml(arv){
-  fcNos=[];
-  const no=(o,d)=>{
-    const i=fcNos.push(o)-1,sel=o.folhas.filter(k=>fcSelTemas.has(k)).length,st=!sel?'false':sel===o.folhas.length?'true':'mixed',tem=o.filhos.length>0,ab=tem&&fcArvAberto.has(o.k);
-    return `<div class="fc-no d${d}"><button type="button" class="fc-no-ck ${st==='true'?'on':st==='mixed'?'mx':''}" role="checkbox" aria-checked="${st}" aria-label="Selecionar ${esc(o.label)}" onclick="fcNoSel(${i})"></button><button type="button" class="fc-no-nm" ${tem?`aria-expanded="${ab}" `:''}onclick="${tem?`fcNoAbre(${i})`:`fcNoSel(${i})`}"><i class="fc-no-ch" aria-hidden="true">${tem?'▸':''}</i><span>${esc(o.label)}</span></button><span class="fc-no-ct"><b>${o.n}</b>${o.venc?` <em class="fc-v">${o.venc} venc.</em>`:''}${o.novo?` <em class="fc-nv">${o.novo} ${o.novo===1?'novo':'novos'}</em>`:''}</span></div>${ab?`<div class="fc-no-fil">${o.filhos.map(f=>no(f,d+1)).join('')}</div>`:''}`;
-  };
-  const html=arv.areas.map(a=>no(a,0)).join('')+(arv.sem?no(arv.sem,0):'');
-  return `<div class="fc-arv" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum cartão neste filtro.</p>'}</div>`;
+  fcNos=[];fcNoMapa=new Map();fcNoRaiz=[...arv.areas,...(arv.sem?[arv.sem]:[])];
+  const reg=o=>{fcNoMapa.set(o.k,o);o.filhos.forEach(reg)};fcNoRaiz.forEach(reg);
+  const ct=o=>`${o.n}${o.venc?` <em class="fc-v">${o.venc} venc.</em>`:''}${o.novo?` <em class="fc-nv">${o.novo} ${o.novo===1?'novo':'novos'}</em>`:''}`;
+  const html=arvNos(fcNoRaiz,{qn:norm(fcArvQ||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>fcArvAberto.has(o.k),key:o=>o.k,
+    arg:k=>{fcNos.push(fcNoMapa.get(k));return fcNos.length-1},
+    tglJs:(i,leaf)=>leaf?`fcNoSel(${i})`:`fcNoAbre(${i})`,selJs:i=>`fcNoSel(${i})`,est:k=>fcNoEst(fcNoMapa.get(k))});
+  return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum tema encontrado.</p>'}</div>`;
 }
-function fcNoSel(i){const o=fcNos[i];if(!o)return;const todos=o.folhas.every(k=>fcSelTemas.has(k));o.folhas.forEach(k=>todos?fcSelTemas.delete(k):fcSelTemas.add(k));render()}
+function fcArvSelBar(){   // chips dos nós inteiros marcados (o mais alto de cada ramo)
+  if(!fcSelTemas.size)return '';
+  const L=[],v=o=>{const e=fcNoEst(o);if(e==='on')L.push(o);else if(e==='part')o.filhos.forEach(v)};fcNoRaiz.forEach(v);if(!L.length)return '';
+  return `<div class="selbar"><span class="mut">Filtros:</span>${L.map(o=>`<span class="tag on">${esc(o.label)}<span class="tgx" role="button" tabindex="0" title="Tirar filtro" onclick="fcNoSelK('${esc(String(o.k).replace(/'/g,"\\'"))}')"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></span></span>`).join('')}</div>`;
+}
+function fcNoSelK(k){const o=fcNoMapa.get(k);if(!o)return;const i=fcNos.indexOf(o);if(i>=0)fcNoSel(i);else{o.folhas.forEach(f=>fcSelTemas.delete(f));render()}}function fcNoSel(i){const o=fcNos[i];if(!o)return;const todos=o.folhas.every(k=>fcSelTemas.has(k));o.folhas.forEach(k=>todos?fcSelTemas.delete(k):fcSelTemas.add(k));render()}
 function fcNoAbre(i){const o=fcNos[i];if(!o)return;fcArvAberto.has(o.k)?fcArvAberto.delete(o.k):fcArvAberto.add(o.k);render()}
 function vFc(){
   if(fq?.fim)fq=null;
@@ -9028,12 +9058,13 @@ function vFc(){
     ${barra(pct(hFeitos,FC_HOJE_META),hFeitos>=FC_HOJE_META?'g':'')}
   </div>${fcBannerBlocos()}
   <div class="fc-cab"><div class="fc-cab-t"><b>${c.d}</b> vencidos hoje · <b>${c.n}</b> novos<span class="mut"> · ${c.hj} revisados hoje</span></div><button type="button" class="b fc-cab-bt" ${nSel?'':'disabled'} onclick="fcStart()">Estudar agora${temFiltro?` (${nSel})`:''}</button></div>
-  <div class="fc-arv-cab"><h3>Temas</h3><div class="seg fc-img-seg" role="group" aria-label="Filtrar por imagem">
+  <div class="fc-arv-cab"><h3>Temas e subtemas</h3><div class="seg fc-img-seg" role="group" aria-label="Filtrar por imagem">
       <button type="button" class="${fcImg==='todos'?'on':''}" onclick="fcImgSet('todos')">Todos (${nTodos})</button>
       <button type="button" class="${fcImg==='com'?'on':''}" onclick="fcImgSet('com')">Com imagem (${nCom})</button>
       <button type="button" class="${fcImg==='sem'?'on':''}" onclick="fcImgSet('sem')">Sem imagem (${nSem})</button>
     </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';render()">Limpar filtros</button>`:''}</div>
-  ${fcArvoreHtml(arv)}
+  <div class="row fc-arv-bus"><input id="fc_arvq" type="search" placeholder="Buscar tema (ex.: rim, BI-RADS, endometriose)" aria-label="Buscar tema" value="${esc(fcArvQ)}" onchange="fcArvQ=this.value;render()"></div>
+  ${(()=>{const h=fcArvoreHtml(arv);return fcArvSelBar()+h})()}
   <p class="mut fc-arv-res">${nSel} cartões ${temFiltro?`no filtro (de ${c.tot})`:'ativos'} · ${cfg.fcNovosPrimeiro?'novos primeiro (sem limite diário)':`${cfg.fcNovos} novos e ${cfg.fcMax} revisões por dia`}</p>
   ${fcLotesHtml()}
   <label class="check" style="margin-top:10px;font-size:.86rem"><input type="checkbox" id="fc_novos_pri" ${cfg.fcNovosPrimeiro?'checked':''} onchange="cfg.fcNovosPrimeiro=this.checked;persist('_est');render()"> Novos primeiro (sem repetir errado na mesma sessão)</label></div>
@@ -9269,7 +9300,7 @@ function bCorpo(q){
     ${q.tags.length?`<div style="margin-top:4px">${q.tags.filter(t=>!isMeta(t)).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
     <div class="row">${qDificuldade(q)}<span class="mut">${r?'Feita · '+(r.ok?'acertou':'errou'):'Não feita'}</span></div>
     ${qEnunciado(q,imgs)}${alts}
-    <p style="margin:8px 0"><b>Gabarito: ${q.gab||'—'}</b>${prAcertoBloco(q)}${r?` · <span class="mut">sua última resposta: ${r.e||'?'} (${r.ok?'acertou':'errou'}, ${r.conf||''})</span>`:''}</p>
+    <p style="margin:8px 0"><b>${q.tipo==='dissertativa'?'Dissertativa':'Gabarito: '+(q.gab||'—')}</b>${prAcertoBloco(q)}${r?` · <span class="mut">sua última resposta: ${r.e||'?'} (${r.ok?'acertou':'errou'}, ${r.conf||''})</span>`:''}</p>
     ${cursoBloco(q)}${claudeMdBloco(q)}${pontoDe(q)?`<div class="ponto md"><div class="kick">CCQ · Claude</div>${md(pontoDe(q))}</div>`:''}<div class="imgs">${imgsC}</div>
     <div class="row" style="margin-top:8px"><span class="mut" style="font-size:.8rem">${q.chegou?'chegou em '+new Date(q.chegou).toLocaleDateString('pt-BR'):''}${q.origem==='extensao'?' pela extensão':''}</span></div>
   </div>`;
@@ -9284,7 +9315,7 @@ async function bBaixar(){const el=$('#b_dl');if(el)el.disabled=true;
   toast(`${n} imagens guardadas neste aparelho`);const e=$('#b_dl');if(e){e.disabled=false;e.textContent='Baixar imagens para offline'}}
 function vBanco(){
   const n=norm(bq),ult={};log.forEach(l=>ult[l.q]=l);
-  const L=bOrdena(Q.filter(q=>(!n||norm((q.n??'')+' '+q.enunciado+' '+q.tags.join(' ')+' '+(q.cl||[]).join(' ')).includes(n))
+  const L=bOrdena(Q.filter(q=>(!n||norm((q.n??'')+' '+q.enunciado+' '+(q.resposta||'')+' '+q.tags.join(' ')+' '+(q.cl||[]).join(' ')).includes(n))
     &&(!bf.a||q._a===bf.a)&&(!bf.d||q._d===bf.d)
     &&(!bf.s||(bf.s==='nao'?!ult[q.id]:bf.s==='ok'?ult[q.id]&&ult[q.id].ok:ult[q.id]&&!ult[q.id].ok))
     &&(!bf.c||(bf.c==='sem'?!q.classif:recente(q)))&&(!bf.p||foCBR(q))));
@@ -9605,7 +9636,7 @@ function qCarrega(k){
   retomaEst(k);if(!sess||sess.estId!==k)return;
   const nx=qProxIdx();if(nx!==sess.i){sess.i=nx;sess.tq=Date.now();salvaEst();render();scrollTo(0,0)}
 }
-// chamado por go('questoes'): devolve true quando já levou para a questão
+// (1.3.0: go() não chama mais; só RI/teste) devolve true quando já levou para a questão
 function qAbre(){
   if(sess&&sess.modo==='hoje'){iniciaRI();return tela==='quiz'}
   if(sess&&!sess.fim){go('quiz');return true}
@@ -9613,10 +9644,6 @@ function qAbre(){
   qCarrega(L[0].k);return tela==='quiz';
 }
 function qTroca(k){if(k)qCarrega(k)}
-function vQuestoes(){
-  return `<div class="card"><h2>Questões</h2><p class="mut">Nenhum bloco de questões em aberto agora.</p>
-  <div class="row"><button class="b" onclick="go('estudar')">Montar um estudo</button><button class="b s" onclick="go('hoje')">Ir para Hoje</button></div></div>`;
-}
 const qDt=u=>u?' · '+new Date(u).toLocaleString('pt-BR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 function qBarra(){
   if(!sess||sess.sim||sess.fim)return'';
@@ -9678,8 +9705,10 @@ window.addEventListener('keydown',e=>{
     return}
   if(GS.on&&(k==='ArrowLeft'||k==='ArrowRight')){para();galVai(q.id,GS.t,k==='ArrowRight'?1:-1);qMarcaGal();return}
   if(GS.on&&k==='Escape'){GS.on=false;qMarcaGal();return}
+  if(ehDis(q)&&!fb&&(k==='Enter'||k===' ')&&!(sess.rv&&sess.rv[q.id])){para();qDisVer();return}   // dissertativa: Enter/Espaço mostra a resposta esperada
   if(fb||(k!=='ArrowUp'&&k!=='ArrowDown'))return;   // depois de responder ↑/↓ rolam a página (handler do app)
   para();const L=Object.keys(q.alts),n=L.length,c=L.indexOf(selAtual());
+  if(!n){qRola(k==='ArrowDown'?1:-1);return}   // dissertativa: sem alternativas, as setas só rolam
   if(GS.on){if(k==='ArrowDown'){GS.on=false;qMarcaGal();escolher(L[0])}return}
   if(k==='ArrowDown'){escolher(L[(c+1)%n]);return}
   if(c===0&&tp){qSelImg(q,tp);return}
@@ -9752,6 +9781,7 @@ function qPulaGrade1(){   // topo do cartão da questão logo abaixo da barra fi
 function qDificuldade(q){return difTag(q)}
 function qEnunciado(q,imgs){return `<div class="enun" style="margin-top:10px">${esc(q.enunciado)}</div><div class="imgs">${imgs}</div>`}
 function qAlternativas(q,{r=null,fb=false,sel=null,cut=[],leitura=false}={}){
+  if(ehDis(q))return qDis(q,r,fb,leitura);
   return Object.entries(q.alts||{}).map(([l,tx])=>{
     let c='';if(fb){if(l===q.gab)c='ok';else if(l===(r?.esc??r?.e))c='bad'}else if(sel===l)c='sel';
     return `<div class="alt ${c} ${cut.includes(l)?'cutd':''} ${tx.length<60?'curta':''} ${tx.length<28?'curtinha':''}"${leitura?'':' tabindex="0" onclick="escolher(\''+l+'\')"'}><b>${l})</b><div style="flex:1;min-width:0"><span class="at">${esc(tx.replace(/\s*·\s*(?:✓\s*)?(?:[\d.,]+%\s*)?$/,''))}</span>${fb&&verCom(q)?comentAlt(q,l):''}</div>${leitura?'':`<button class="cut ${cut.includes(l)?'on':''}" title="Riscar alternativa (F)" aria-label="Riscar alternativa ${l}" onclick="event.stopPropagation();riscar('${l}')">${TES}</button>`}</div>`;
@@ -9764,6 +9794,19 @@ function qFixaScroll(fn){return function(...a){const y=scrollY,q0=sess&&sess.i;c
   if(tela==='quiz'&&sess&&sess.i===q0){const volta=()=>{if(sess&&sess.i===q0&&Math.abs(scrollY-y)>1)scrollTo(0,y)};volta();setTimeout(volta,0)}
   return r}}
 if(typeof responder==='function'){responder=qFixaScroll(responder);escolher=qFixaScroll(escolher);riscar=qFixaScroll(riscar);editar=qFixaScroll(editar)}
+
+// ===== 1.3.1: questões dissertativas (provas da SBP): tipo:'dissertativa', alts:{}, gab:'dissertativa', resposta:'markdown' =====
+// "Ver resposta esperada" revela o texto; "Acertei"/"Errei" gravam como as objetivas (ok true/false). No Banco/lista só mostra a resposta.
+function ehDis(q){return !!q&&q.tipo==='dissertativa'}
+function qDisVer(){const q=cur();(sess.rv??={})[q.id]=1;render()}
+function qDisResp(ok){responder(ok?'dissertativa':'errei',ok?'certeza':'duvida')}
+function qDis(q,r,fb,leitura){
+  const txt=q.resposta?`<div class="ponto md"><div class="kick">Resposta esperada</div>${md(q.resposta)}</div>`:`<p class="mut"><b>Resposta esperada:</b> não cadastrada.</p>`;
+  if(leitura)return txt;
+  if(!r&&!(sess.rv&&sess.rv[q.id]))return `<div class="row" style="margin-top:10px"><button class="b" onclick="qDisVer()">Ver resposta esperada (Enter)</button></div>`;
+  return txt+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true)">Acertei</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
+}
+if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);
 
 
 // ===== Pato: cadastro fácil de Questões e suporte a imagens em Questões/Flashcards =====
@@ -9888,6 +9931,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     enunciado: u.enunciado || '',
     alts: u.alts || {},
     gab: u.gab || null,
+    tipo: u.tipo,
+    resposta: u.resposta || '',
     coment: (u.claude && u.claude.coment) || {},
     ponto: (u.claude && u.claude.ponto) || '',
     tags: Array.isArray(u.tags) ? u.tags : [],
@@ -9899,8 +9944,8 @@ function ptQAtualizaEmMemoria(listaBruta) {
     dif: u.dif || null,
     pr_tags: {},
     pr_prova: {},
-    legendas: [],
-    legendasCom: [],
+    legendas: u.legendas || [],
+    legendasCom: u.legendasCom || [],
   });
   window.QUESTOES = listaBruta.map(dec);
   Q = window.QUESTOES;
@@ -10117,7 +10162,7 @@ function ptQFiltradas() {
   return (Q || []).filter((q) => {
     if (ptQFiltroArea && (q.ar || '') !== ptQFiltroArea) return false;
     if (!busca) return true;
-    const txt = norm([q.enunciado, q.ar, ...(q.tags || [])].join(' '));
+    const txt = norm([q.enunciado, q.resposta, q.ar, ...(q.tags || [])].join(' '));
     return txt.includes(busca);
   });
 }
@@ -10133,7 +10178,7 @@ function vQuestoes() {
   const areas = [...new Set((Q || []).map((q) => q.ar).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const filtradas = ptQFiltradas();
   const comGab = filtradas.filter((q) => q.gab).length;
-  const blocosHtml = typeof bannerEst === 'function' ? bannerEst() : '';
+  const blocosHtml = ''; // 1.3.0: o estudo em andamento agora aparece no topo da tela de Questões (vEstudarPt); aqui fica só a gestão
 
   if (!Q.length) {
     return `${blocosHtml}<div class="card">
@@ -10176,7 +10221,7 @@ function vQuestoes() {
         </summary>
         <div class="bc">
           <p style="white-space:pre-wrap;margin-top:4px">${esc(q.enunciado)}</p>
-          ${['A', 'B', 'C', 'D', 'E'].filter((k) => q.alts?.[k]).map((k) => `<div style="margin:3px 0;${q.gab === k ? 'color:var(--ok);font-weight:600' : ''}">${k}) ${esc(q.alts[k])}${q.gab === k ? ' ✓' : ''}</div>`).join('')}
+          ${ehDis(q) ? qDis(q, null, false, true) : ''}${['A', 'B', 'C', 'D', 'E'].filter((k) => q.alts?.[k]).map((k) => `<div style="margin:3px 0;${q.gab === k ? 'color:var(--ok);font-weight:600' : ''}">${k}) ${esc(q.alts[k])}${q.gab === k ? ' ✓' : ''}</div>`).join('')}
           ${q.ponto ? `<p class="mut" style="margin-top:8px"><b>Comentário:</b> ${esc(q.ponto)}</p>` : ''}
           <div class="row" style="margin-top:10px">
             <button type="button" class="b s" onclick="iniciar(['${esc(q.id)}'],'estudo',false)">Responder</button>
@@ -10242,14 +10287,24 @@ if (typeof document !== 'undefined') {
 })();
 
 // ===== Pato 1.2.0: aba Estudar (mapa de Grande área > Tema > Subtema com nº de questões e acerto por nó) =====
+// 1.3.0: a aba Questões É esta tela (a aba Estudar separada saiu; "estudar" cai em Questões). Abrir a aba nunca retoma sozinho:
+// mostra o mapa, os filtros e o estudo em andamento (só o último bloco; os outros ficam num recolhível).
 // Adaptada da aba Estudar do Radio: aqui a Grande área é o campo "ar" da questão (texto livre do Pato); tema e subtema vêm de "cl"
 // (se existir) ou das tags que não são de metadados. Questões sem área ficam em "Sem área" (nada some). Só conta questão com gabarito.
-let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[]};
+let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',etapa:'',dif:'',status:'todas',ordem:'misto'},outros:new Set()};
 function ptEsCaminho(q){
   const area=(q.ar&&String(q.ar).trim())||'Sem área',ar0=norm(area);
   const base=Array.isArray(q.cl)&&q.cl.length?q.cl:(q.tags||[]).filter(t=>t&&!isMeta(t));
   return [area,...base.map(s=>String(s).trim()).filter(s=>s&&norm(s)!==ar0)].slice(0,3);
 }
+// "Ver outros N blocos": recebe o HTML dos cartões .iab (já do mais recente ao mais antigo); mostra só o primeiro e recolhe o resto
+function ptBlocosRetratil(html,chave){
+  const cards=String(html||'').split(/(?=<div class="iab")/).filter(s=>s.trim());
+  if(cards.length<=1)return cards.join('');
+  const n=cards.length-1,ab=ptEs.outros.has(chave)?' open':'';
+  return cards[0]+`<details class="pt-outros"${ab} ontoggle="ptEs.outros[this.open?'add':'delete']('${chave}')"><summary class="b s">Ver outros ${n} ${n===1?'bloco':'blocos'}</summary>${cards.slice(1).join('')}</details>`;
+}
+function ptBannerEst(){return ptBlocosRetratil(typeof bannerEst==='function'?bannerEst():'','q')}
 // itens: [{id, caminho:[area,tema?,sub?], resp, ok}] -> {areas:[{k,label,n,resp,ok,ids,filhos}]}; k = caminho normalizado
 function ptEsArvore(itens){
   const raiz=new Map();
@@ -10261,9 +10316,22 @@ function ptEsArvore(itens){
   const fecha=o=>({...o,filhos:[...o.filhos.values()].map(fecha).sort(ord)});
   return {areas:[...raiz.values()].map(fecha).sort(ord)};
 }
+// filtros Área/Etapa/Dificuldade/Status (mesma regra do Estudar do Radio); a área é o campo "ar" do Pato
+function ptEsOk(q,ult,now){
+  const f=ptEs.f,u=ult[q.id];
+  if(f.area&&ptEsCaminho(q)[0]!==f.area)return false;
+  if(f.etapa&&etapaDe(q)!==f.etapa)return false;
+  if(f.dif&&q._d!==f.dif)return false;
+  if(f.status==='novas')return !u;
+  if(f.status==='erradas')return !!u&&!u.ok;
+  if(f.status==='duvida')return !!u&&u.conf!=='certeza';
+  if(f.status==='vencidas')return !!(srs[q.id]&&srs[q.id].due<=now);
+  return true;
+}
+function ptEsFiltradas(){const ult={},now=Date.now();(log||[]).forEach(l=>{ult[l.q]=l});return (Q||[]).filter(q=>q.gab&&ptEsOk(q,ult,now))}
 function ptEsItens(){
   const st={};(log||[]).forEach(l=>{const s=st[l.q]??={resp:0,ok:0};s.resp++;if(l.ok)s.ok++});
-  return (Q||[]).filter(q=>q.gab).map(q=>({id:q.id,caminho:ptEsCaminho(q),resp:st[q.id]?.resp||0,ok:st[q.id]?.ok||0}));
+  return ptEsFiltradas().map(q=>({id:q.id,caminho:ptEsCaminho(q),resp:st[q.id]?.resp||0,ok:st[q.id]?.ok||0}));
 }
 function ptEsNoHtml(o,d){
   const i=ptEs.nos.push(o)-1,sel=o.ids.filter(id=>ptEs.sel.has(id)).length,st=!sel?'false':sel===o.ids.length?'true':'mixed',tem=o.filhos.length>0,ab=tem&&ptEs.abertos.has(o.k);
@@ -10272,23 +10340,42 @@ function ptEsNoHtml(o,d){
 }
 function ptEsSel(i){const o=ptEs.nos[i];if(!o)return;const todos=o.ids.every(id=>ptEs.sel.has(id));o.ids.forEach(id=>todos?ptEs.sel.delete(id):ptEs.sel.add(id));render()}
 function ptEsAbre(i){const o=ptEs.nos[i];if(!o)return;ptEs.abertos.has(o.k)?ptEs.abertos.delete(o.k):ptEs.abertos.add(o.k);render()}
+function ptEsFiltro(c,v){ptEs.f[c]=v;render()}
 function ptEsComeca(){
-  const ids=ptEs.sel.size?[...ptEs.sel]:(Q||[]).filter(q=>q.gab).map(q=>q.id);
-  if(!ids.length){toast('Nenhuma questão com gabarito.');return}
+  const ok=new Set(ptEsFiltradas().map(q=>q.id));
+  const ids=[...(ptEs.sel.size?[...ptEs.sel].filter(id=>ok.has(id)):ok)];
+  if(!ids.length){toast('Nenhuma questão neste filtro.');return}
   const n=Math.max(1,Math.min(200,+ptEs.n||20));
-  iniciar(embaralha(ids).slice(0,n),'estudo',false);
+  iniciar((ptEs.f.ordem==='misto'?embaralha(ids):ids).slice(0,n),'estudo',false);
+}
+function ptEsSelect(rot,campo,opcoes){
+  return `<label>${rot} <select onchange="ptEsFiltro('${campo}',this.value)">${opcoes.map(([v,t])=>`<option value="${esc(v)}"${ptEs.f[campo]===v?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 }
 function vEstudarPt(){
-  const itens=ptEsItens(),arv=ptEsArvore(itens),tot=itens.length,resp=itens.reduce((a,x)=>a+x.resp,0),ok=itens.reduce((a,x)=>a+x.ok,0);
+  const todas=(Q||[]).filter(q=>q.gab),itens=ptEsItens(),arv=ptEsArvore(itens),tot=itens.length,resp=itens.reduce((a,x)=>a+x.resp,0),ok=itens.reduce((a,x)=>a+x.ok,0);
   const nSel=ptEs.sel.size;
   ptEs.nos=[];
-  const banner=typeof bannerEst==='function'?bannerEst():'';
-  if(!tot)return `${banner}<div class="card"><h2>Estudar</h2><p class="mut">Nenhuma questão com gabarito ainda. Cadastre questões na aba Questões e volte aqui para estudar por tema.</p><div class="row"><button type="button" class="b" onclick="go('questoes')">Ir para Questões</button></div></div>`;
-  return `${banner}<div class="card"><h2>Estudar</h2>
-  <div class="fc-cab"><div class="fc-cab-t"><b>${tot}</b> questões${resp?` · acerto <b>${Math.round(ok/resp*100)}%</b> em ${resp} respostas`:''}</div><button type="button" class="b fc-cab-bt" onclick="ptEsComeca()">Começar${nSel?` (${Math.min(nSel,+ptEs.n||20)} de ${nSel})`:''}</button></div>
-  <div class="fc-arv-cab"><h3>Temas</h3><label class="mut">Nº de questões <input type="number" min="1" max="200" value="${ptEs.n}" style="width:72px" onchange="ptEs.n=+this.value"></label>${nSel?`<button type="button" class="b s fc-limpa" onclick="ptEs.sel.clear();render()">Limpar (${nSel})</button>`:''}</div>
-  <div class="fc-arv" role="tree" aria-label="Temas das questões">${arv.areas.map(a=>ptEsNoHtml(a,0)).join('')}</div>
-  <p class="mut fc-arv-res">Marque áreas, temas ou subtemas (a caixa marca todos os de dentro) e toque em Começar; sem marcar nada, sorteia de todas. O número ao lado é a quantidade de questões; a porcentagem, o seu acerto.</p></div>`;
+  const banner=ptBannerEst();
+  // gestão (cadastrar/editar/excluir/lista) vem do pato-cadastro.js; recolhida quando já há questões para estudar
+  const gestao=typeof vQuestoes==='function'?vQuestoes():'';
+  if(!todas.length)return `${banner}${gestao}`;
+  const areas=[...new Set(todas.map(q=>ptEsCaminho(q)[0]))].sort((a,b)=>String(a).localeCompare(String(b),'pt'));
+  const filtros=[
+    ptEsSelect('Área','area',[['','Todas'],...areas.map(a=>[a,a])]),
+    ptEsSelect('Etapa','etapa',[['','Todas'],['teórica','teórica'],['prática','prática']]),
+    ptEsSelect('Dificuldade','dif',[['','Todas'],...Object.entries(DIF).map(([k,v])=>[k,v.nome])]),
+    ptEsSelect('Status','status',[['todas','Todas'],['novas','Não vistas'],['erradas','Que errei'],['duvida','Dúvida/chute'],['vencidas','Revisão vencida']]),
+    `<label>Nº <input type="number" min="1" max="200" value="${ptEs.n}" style="width:72px" onchange="ptEs.n=+this.value"></label>`,
+    ptEsSelect('Ordem','ordem',[['misto','Misturar (recomendado)'],['bloco','Em bloco']])
+  ].join('');
+  return `${banner}<div class="card"><h2>Questões</h2>
+  <div class="fc-cab"><div class="fc-cab-t"><b>${tot}</b> questões no filtro${resp?` · acerto <b>${Math.round(ok/resp*100)}%</b> em ${resp} respostas`:''}</div><button type="button" class="b fc-cab-bt" ${tot?'':'disabled'} onclick="ptEsComeca()">Começar${nSel?` (${Math.min(nSel,+ptEs.n||20)} de ${nSel})`:''}</button></div>
+  <div class="row">${filtros}</div>
+  <div class="fc-arv-cab"><h3>Temas e subtemas</h3>${nSel?`<button type="button" class="b s fc-limpa" onclick="ptEs.sel.clear();render()">Limpar (${nSel})</button>`:''}</div>
+  <div class="fc-arv" role="tree" aria-label="Temas das questões">${arv.areas.map(a=>ptEsNoHtml(a,0)).join('')||'<p class="mut">Nada neste filtro.</p>'}</div>
+  <p class="mut fc-arv-res">Marque áreas, temas ou subtemas (a caixa marca todos os de dentro) e toque em Começar; sem marcar nada, sorteia de todo o filtro. O número ao lado é a quantidade de questões; a porcentagem, o seu acerto.</p>
+  <div class="row"><button type="button" class="b s" onclick="ptQAbreModal()">+ Nova questão</button></div></div>
+  <details class="pt-outros pt-gestao"${ptEs.gestao?' open':''} ontoggle="ptEs.gestao=this.open"><summary class="b s">Gerenciar questões (cadastrar, editar, excluir)</summary>${gestao}</details>`;
 }
 
 

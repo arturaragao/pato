@@ -19,7 +19,7 @@ function qCarrega(k){
   retomaEst(k);if(!sess||sess.estId!==k)return;
   const nx=qProxIdx();if(nx!==sess.i){sess.i=nx;sess.tq=Date.now();salvaEst();render();scrollTo(0,0)}
 }
-// chamado por go('questoes'): devolve true quando já levou para a questão
+// (1.3.0: go() não chama mais; só RI/teste) devolve true quando já levou para a questão
 function qAbre(){
   if(sess&&sess.modo==='hoje'){iniciaRI();return tela==='quiz'}
   if(sess&&!sess.fim){go('quiz');return true}
@@ -27,10 +27,6 @@ function qAbre(){
   qCarrega(L[0].k);return tela==='quiz';
 }
 function qTroca(k){if(k)qCarrega(k)}
-function vQuestoes(){
-  return `<div class="card"><h2>Questões</h2><p class="mut">Nenhum bloco de questões em aberto agora.</p>
-  <div class="row"><button class="b" onclick="go('estudar')">Montar um estudo</button><button class="b s" onclick="go('hoje')">Ir para Hoje</button></div></div>`;
-}
 const qDt=u=>u?' · '+new Date(u).toLocaleString('pt-BR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 function qBarra(){
   if(!sess||sess.sim||sess.fim)return'';
@@ -92,8 +88,10 @@ window.addEventListener('keydown',e=>{
     return}
   if(GS.on&&(k==='ArrowLeft'||k==='ArrowRight')){para();galVai(q.id,GS.t,k==='ArrowRight'?1:-1);qMarcaGal();return}
   if(GS.on&&k==='Escape'){GS.on=false;qMarcaGal();return}
+  if(ehDis(q)&&!fb&&(k==='Enter'||k===' ')&&!(sess.rv&&sess.rv[q.id])){para();qDisVer();return}   // dissertativa: Enter/Espaço mostra a resposta esperada
   if(fb||(k!=='ArrowUp'&&k!=='ArrowDown'))return;   // depois de responder ↑/↓ rolam a página (handler do app)
   para();const L=Object.keys(q.alts),n=L.length,c=L.indexOf(selAtual());
+  if(!n){qRola(k==='ArrowDown'?1:-1);return}   // dissertativa: sem alternativas, as setas só rolam
   if(GS.on){if(k==='ArrowDown'){GS.on=false;qMarcaGal();escolher(L[0])}return}
   if(k==='ArrowDown'){escolher(L[(c+1)%n]);return}
   if(c===0&&tp){qSelImg(q,tp);return}
@@ -166,6 +164,7 @@ function qPulaGrade1(){   // topo do cartão da questão logo abaixo da barra fi
 function qDificuldade(q){return difTag(q)}
 function qEnunciado(q,imgs){return `<div class="enun" style="margin-top:10px">${esc(q.enunciado)}</div><div class="imgs">${imgs}</div>`}
 function qAlternativas(q,{r=null,fb=false,sel=null,cut=[],leitura=false}={}){
+  if(ehDis(q))return qDis(q,r,fb,leitura);
   return Object.entries(q.alts||{}).map(([l,tx])=>{
     let c='';if(fb){if(l===q.gab)c='ok';else if(l===(r?.esc??r?.e))c='bad'}else if(sel===l)c='sel';
     return `<div class="alt ${c} ${cut.includes(l)?'cutd':''} ${tx.length<60?'curta':''} ${tx.length<28?'curtinha':''}"${leitura?'':' tabindex="0" onclick="escolher(\''+l+'\')"'}><b>${l})</b><div style="flex:1;min-width:0"><span class="at">${esc(tx.replace(/\s*·\s*(?:✓\s*)?(?:[\d.,]+%\s*)?$/,''))}</span>${fb&&verCom(q)?comentAlt(q,l):''}</div>${leitura?'':`<button class="cut ${cut.includes(l)?'on':''}" title="Riscar alternativa (F)" aria-label="Riscar alternativa ${l}" onclick="event.stopPropagation();riscar('${l}')">${TES}</button>`}</div>`;
@@ -178,3 +177,16 @@ function qFixaScroll(fn){return function(...a){const y=scrollY,q0=sess&&sess.i;c
   if(tela==='quiz'&&sess&&sess.i===q0){const volta=()=>{if(sess&&sess.i===q0&&Math.abs(scrollY-y)>1)scrollTo(0,y)};volta();setTimeout(volta,0)}
   return r}}
 if(typeof responder==='function'){responder=qFixaScroll(responder);escolher=qFixaScroll(escolher);riscar=qFixaScroll(riscar);editar=qFixaScroll(editar)}
+
+// ===== 1.3.1: questões dissertativas (provas da SBP): tipo:'dissertativa', alts:{}, gab:'dissertativa', resposta:'markdown' =====
+// "Ver resposta esperada" revela o texto; "Acertei"/"Errei" gravam como as objetivas (ok true/false). No Banco/lista só mostra a resposta.
+function ehDis(q){return !!q&&q.tipo==='dissertativa'}
+function qDisVer(){const q=cur();(sess.rv??={})[q.id]=1;render()}
+function qDisResp(ok){responder(ok?'dissertativa':'errei',ok?'certeza':'duvida')}
+function qDis(q,r,fb,leitura){
+  const txt=q.resposta?`<div class="ponto md"><div class="kick">Resposta esperada</div>${md(q.resposta)}</div>`:`<p class="mut"><b>Resposta esperada:</b> não cadastrada.</p>`;
+  if(leitura)return txt;
+  if(!r&&!(sess.rv&&sess.rv[q.id]))return `<div class="row" style="margin-top:10px"><button class="b" onclick="qDisVer()">Ver resposta esperada (Enter)</button></div>`;
+  return txt+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true)">Acertei</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
+}
+if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);

@@ -87,7 +87,7 @@ test('Radio 1.61: Flashcards painel do bloco, setas, retomada após recarga e re
     await call('Page.reload',{});
     await C.esperaApp();
     // Reabre a aba Flashcards clicando no botão do menu
-    await click('#nav button[data-k="fc"]');
+    await click('#nav button[data-k="fc"]'); await click('.iab .b'); // 1.3.0: a aba abre a tela inicial; Continuar retoma
     await ate("document.querySelector('.qnav .qgrid')");
     assert.match(await ev("document.querySelector('.fcard').textContent"),/Frente 3/,'retomou no cartão 3 após recarga');
     assert.equal(await ev("document.querySelectorAll('.qnav .qn i.ok').length"),1);
@@ -232,7 +232,7 @@ test('Radio 1.61: Flashcards painel do bloco, setas, retomada após recarga e re
     await call('Page.reload',{});
     await C.esperaApp();
     await ev(`window.RESUMOS_IDX=${JSON.stringify(resImg)};rsSemeia();`);
-    await click('#nav button[data-k="fc"]');
+    await click('#nav button[data-k="fc"]'); await click('.iab .b'); // 1.3.0: a aba abre a tela inicial; Continuar retoma
     await ate("document.querySelector('.fc-av')");
     assert.equal(await ev("!!document.querySelector('.fc-av button.bad.on')"),true);
     assert.match(await ev("document.querySelector('.fc-av-mot').textContent"),/Falta seta/);

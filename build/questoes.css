@@ -1,4 +1,4 @@
-/* aba Questões: seletor de bloco, imagem selecionada pelo teclado, atalhos no rodapé (22/10/2026) */
+﻿/* aba QuestÃµes: seletor de bloco, imagem selecionada pelo teclado, atalhos no rodapÃ© (22/10/2026) */
 .qblocos{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:.85rem}
 .qblocos select{flex:1;min-width:0;max-width:420px;padding:5px 8px}
 .gal.gsel .galm{outline:3px solid var(--pri);outline-offset:2px}
@@ -8,3 +8,6 @@
 .qatalhos-bt{border:0;background:none;color:var(--mut);font:inherit;font-size:.75rem;padding:4px 6px;border-radius:4px;cursor:pointer}
 .qatalhos-bt:hover,.qatalhos-bt:focus-visible{background:var(--card2);color:var(--tx)}
 .qatalhos[hidden]{display:none}
+
+/* 1.3.0: blocos em andamento recolhidos (so o ultimo fica visivel) */
+.pt-outros{margin:8px 0}.pt-outros>summary{display:inline-block;cursor:pointer;list-style:none}.pt-outros>summary::-webkit-details-marker{display:none}

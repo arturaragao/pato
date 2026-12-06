@@ -1008,7 +1008,7 @@ window.addEventListener('keydown',e=>{
   const t=e.target;if(/INPUT|SELECT|TEXTAREA/.test(t.tagName)||t.isContentEditable)return;
   const z=document.getElementById('zoom');if(z&&!z.hidden)return;
   const o=tabsOrdenadas().map(x=>x[0]);if(!o.length)return;
-  const ativa=tela==='quiz'?'questoes':tela==='fim'?'estudar':tela==='rt'?'hoje':tela==='fcstudy'?'fc':tela;
+  const ativa=tela==='quiz'?'questoes':tela==='fim'?'questoes':tela==='rt'?'hoje':tela==='fcstudy'?'fc':tela;
   let i=o.indexOf(ativa);if(i<0)i=0;
   e.preventDefault();go(o[(i+(e.shiftKey?-1:1)+o.length)%o.length]);
 });

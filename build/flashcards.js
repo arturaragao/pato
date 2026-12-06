@@ -4,7 +4,7 @@ const cardBy=id=>cards.find(c=>c.id===id);
 const fcAtivos=()=>cards.filter(c=>!c.x&&!fst(c.id)[6]);
 const FC_HOJE_META=100,FC_BLOCO_TAM=25;
 const fcDKey=t=>typeof dKey==='function'?dKey(t):(()=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
-let fcSelTemas=new Set(),fcArvAberto=new Set(),fcNos=[];   // 1.2.0: árvore de temas (folhas marcadas, nós abertos, nós desenhados)
+let fcSelTemas=new Set(),fcArvAberto=new Set(),fcNos=[],fcArvQ='';   // 1.2.0: árvore de temas (folhas marcadas, nós abertos, nós desenhados)
 let fcTema='',fcImg='todos',fcGrpAberto=false,fcSec={tags:false,add:false,nav:false};var _fcMetaCache=null,_fcIncidCache=null;
 function fcMetaLimpa(){_fcMetaCache=null;_fcIncidCache=null}
 const fcQCards=()=>{const x=typeof window!=='undefined'&&window.FC_QUESTOES;return Array.isArray(x)?x:(x&&Array.isArray(x.cards)?x.cards:[])};
@@ -952,10 +952,12 @@ function fcSusp(id){const s=fst(id).slice();s[6]=s[6]?0:1;s[5]=Date.now();fcs[id
 function fcDel(id){if(fcDelId!==id){fcDelId=id;render();return}fcDelId=null;const c=cardBy(id);c.x=1;c.u=Date.now();delete c._rs;persist('c:'+hk(id,32));render();toast('Cartão excluído')}
 function fcBannerBlocos(){
   const ab=fcBlocosAbertos();if(!ab.length)return '';
-  return ab.map(b=>{
+  const cards=ab.map(b=>{
     const ok=b.ids.filter(id=>b.resp?.[id]?.ok).length,dt=b.u?new Date(b.u).toLocaleString('pt-BR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
     return `<div class="iab" style="margin:10px 0"><div class="kick">${b.titulo?esc(b.titulo):'Bloco em andamento'}</div><p style="margin:6px 0">${b.feitas} de ${b.n} feitos${b.feitas?` · ${pct(ok,b.feitas)}% de acerto`:''} · parou no cartão ${(b.i||0)+1}${dt?` · salvo em ${dt}`:''}</p><div class="row"><button class="b" onclick="fcRetoma('${esc(b.id)}')">Continuar</button><button class="b s" onclick="fcDescarta('${esc(b.id)}')">Descartar</button></div></div>`;
-  }).join('');
+  });
+  // Pato 1.3.0: só o último bloco fica visível; os outros num recolhível
+  return typeof ptBlocosRetratil==='function'?ptBlocosRetratil(cards.join(''),'fc'):cards.join('');
 }
 function fcAgrupaTemas(lista){
   const areas=new Map(),sem={n:0,com:0,sem:0};
@@ -1035,16 +1037,24 @@ function fcSelRotulo(arv){   // nomes dos nós inteiros marcados (até 2 + "+N")
   arv.areas.forEach(v);if(arv.sem&&fcSelTemas.has('__sem__'))L.push('Sem tema');
   return L.length>2?L.slice(0,2).join(', ')+' +'+(L.length-2):L.join(', ');
 }
+// Radio 1.88.0: mesma arvore/CSS da aba Questões (arvNos de fonte/artefato-app.js): busca, circulos de selecao (grande area inclusive), estado parcial, filtros em linha
+let fcNoMapa=new Map(),fcNoRaiz=[];
+const fcNoEst=o=>{const s=o.folhas.filter(k=>fcSelTemas.has(k)).length;return !s?'':s===o.folhas.length?'on':'part'};
 function fcArvoreHtml(arv){
-  fcNos=[];
-  const no=(o,d)=>{
-    const i=fcNos.push(o)-1,sel=o.folhas.filter(k=>fcSelTemas.has(k)).length,st=!sel?'false':sel===o.folhas.length?'true':'mixed',tem=o.filhos.length>0,ab=tem&&fcArvAberto.has(o.k);
-    return `<div class="fc-no d${d}"><button type="button" class="fc-no-ck ${st==='true'?'on':st==='mixed'?'mx':''}" role="checkbox" aria-checked="${st}" aria-label="Selecionar ${esc(o.label)}" onclick="fcNoSel(${i})"></button><button type="button" class="fc-no-nm" ${tem?`aria-expanded="${ab}" `:''}onclick="${tem?`fcNoAbre(${i})`:`fcNoSel(${i})`}"><i class="fc-no-ch" aria-hidden="true">${tem?'▸':''}</i><span>${esc(o.label)}</span></button><span class="fc-no-ct"><b>${o.n}</b>${o.venc?` <em class="fc-v">${o.venc} venc.</em>`:''}${o.novo?` <em class="fc-nv">${o.novo} ${o.novo===1?'novo':'novos'}</em>`:''}</span></div>${ab?`<div class="fc-no-fil">${o.filhos.map(f=>no(f,d+1)).join('')}</div>`:''}`;
-  };
-  const html=arv.areas.map(a=>no(a,0)).join('')+(arv.sem?no(arv.sem,0):'');
-  return `<div class="fc-arv" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum cartão neste filtro.</p>'}</div>`;
+  fcNos=[];fcNoMapa=new Map();fcNoRaiz=[...arv.areas,...(arv.sem?[arv.sem]:[])];
+  const reg=o=>{fcNoMapa.set(o.k,o);o.filhos.forEach(reg)};fcNoRaiz.forEach(reg);
+  const ct=o=>`${o.n}${o.venc?` <em class="fc-v">${o.venc} venc.</em>`:''}${o.novo?` <em class="fc-nv">${o.novo} ${o.novo===1?'novo':'novos'}</em>`:''}`;
+  const html=arvNos(fcNoRaiz,{qn:norm(fcArvQ||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>fcArvAberto.has(o.k),key:o=>o.k,
+    arg:k=>{fcNos.push(fcNoMapa.get(k));return fcNos.length-1},
+    tglJs:(i,leaf)=>leaf?`fcNoSel(${i})`:`fcNoAbre(${i})`,selJs:i=>`fcNoSel(${i})`,est:k=>fcNoEst(fcNoMapa.get(k))});
+  return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum tema encontrado.</p>'}</div>`;
 }
-function fcNoSel(i){const o=fcNos[i];if(!o)return;const todos=o.folhas.every(k=>fcSelTemas.has(k));o.folhas.forEach(k=>todos?fcSelTemas.delete(k):fcSelTemas.add(k));render()}
+function fcArvSelBar(){   // chips dos nós inteiros marcados (o mais alto de cada ramo)
+  if(!fcSelTemas.size)return '';
+  const L=[],v=o=>{const e=fcNoEst(o);if(e==='on')L.push(o);else if(e==='part')o.filhos.forEach(v)};fcNoRaiz.forEach(v);if(!L.length)return '';
+  return `<div class="selbar"><span class="mut">Filtros:</span>${L.map(o=>`<span class="tag on">${esc(o.label)}<span class="tgx" role="button" tabindex="0" title="Tirar filtro" onclick="fcNoSelK('${esc(String(o.k).replace(/'/g,"\\'"))}')"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></span></span>`).join('')}</div>`;
+}
+function fcNoSelK(k){const o=fcNoMapa.get(k);if(!o)return;const i=fcNos.indexOf(o);if(i>=0)fcNoSel(i);else{o.folhas.forEach(f=>fcSelTemas.delete(f));render()}}function fcNoSel(i){const o=fcNos[i];if(!o)return;const todos=o.folhas.every(k=>fcSelTemas.has(k));o.folhas.forEach(k=>todos?fcSelTemas.delete(k):fcSelTemas.add(k));render()}
 function fcNoAbre(i){const o=fcNos[i];if(!o)return;fcArvAberto.has(o.k)?fcArvAberto.delete(o.k):fcArvAberto.add(o.k);render()}
 function vFc(){
   if(fq?.fim)fq=null;
@@ -1072,12 +1082,13 @@ function vFc(){
     ${barra(pct(hFeitos,FC_HOJE_META),hFeitos>=FC_HOJE_META?'g':'')}
   </div>${fcBannerBlocos()}
   <div class="fc-cab"><div class="fc-cab-t"><b>${c.d}</b> vencidos hoje · <b>${c.n}</b> novos<span class="mut"> · ${c.hj} revisados hoje</span></div><button type="button" class="b fc-cab-bt" ${nSel?'':'disabled'} onclick="fcStart()">Estudar agora${temFiltro?` (${nSel})`:''}</button></div>
-  <div class="fc-arv-cab"><h3>Temas</h3><div class="seg fc-img-seg" role="group" aria-label="Filtrar por imagem">
+  <div class="fc-arv-cab"><h3>Temas e subtemas</h3><div class="seg fc-img-seg" role="group" aria-label="Filtrar por imagem">
       <button type="button" class="${fcImg==='todos'?'on':''}" onclick="fcImgSet('todos')">Todos (${nTodos})</button>
       <button type="button" class="${fcImg==='com'?'on':''}" onclick="fcImgSet('com')">Com imagem (${nCom})</button>
       <button type="button" class="${fcImg==='sem'?'on':''}" onclick="fcImgSet('sem')">Sem imagem (${nSem})</button>
     </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';render()">Limpar filtros</button>`:''}</div>
-  ${fcArvoreHtml(arv)}
+  <div class="row fc-arv-bus"><input id="fc_arvq" type="search" placeholder="Buscar tema (ex.: rim, BI-RADS, endometriose)" aria-label="Buscar tema" value="${esc(fcArvQ)}" onchange="fcArvQ=this.value;render()"></div>
+  ${(()=>{const h=fcArvoreHtml(arv);return fcArvSelBar()+h})()}
   <p class="mut fc-arv-res">${nSel} cartões ${temFiltro?`no filtro (de ${c.tot})`:'ativos'} · ${cfg.fcNovosPrimeiro?'novos primeiro (sem limite diário)':`${cfg.fcNovos} novos e ${cfg.fcMax} revisões por dia`}</p>
   ${fcLotesHtml()}
   <label class="check" style="margin-top:10px;font-size:.86rem"><input type="checkbox" id="fc_novos_pri" ${cfg.fcNovosPrimeiro?'checked':''} onchange="cfg.fcNovosPrimeiro=this.checked;persist('_est');render()"> Novos primeiro (sem repetir errado na mesma sessão)</label></div>

@@ -4,7 +4,7 @@ const { iniciar } = require('./chrome-util.js');
 
 const PORTA = 9877;
 
-test('Pato smoke test no Chrome headless (banco vazio, 5 abas, botão SVG Config e cadastro)', async () => {
+test('Pato smoke test no Chrome headless (banco vazio, 4 abas, botão SVG Config e cadastro)', async () => {
   const s = await iniciar({
     porta: PORTA,
     env: { BCBR_QS: '0' },
@@ -16,7 +16,7 @@ test('Pato smoke test no Chrome headless (banco vazio, 5 abas, botão SVG Config
     await s.call('Page.navigate', { url: `http://127.0.0.1:${PORTA}/` });
     await s.esperaApp();
 
-    // 2. Verificar abertura na aba Notas e exatamente 5 abas
+    // 2. Verificar abertura na aba Notas e exatamente 4 abas
     const info = await s.ev(`({
       brand: document.querySelector('.brand')?.textContent?.trim() || '',
       tela,
@@ -30,7 +30,6 @@ test('Pato smoke test no Chrome headless (banco vazio, 5 abas, botão SVG Config
       ['notas', 'Notas'],
       ['tarefas', 'Tarefas'],
       ['fc', 'Flashcards'],
-      ['estudar', 'Estudar'],
       ['questoes', 'Questões'],
     ]);
     assert.equal(info.hasCfgBtn, true);
