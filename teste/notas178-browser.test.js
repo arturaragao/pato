@@ -48,7 +48,7 @@ test('Radio 1.78.0: link de página discreto, painel instantâneo, link para blo
   console.log('peek 30 imagens: ms (ate/CDP)=', ms, ' ntPeekAbre ate montar (ms)=', med);
   assert.ok(ms < 2500, 'conteúdo antes da resposta da rede (3 s): ' + ms);
   assert.equal(await ev("document.querySelectorAll('#nt_pan img.nt-img').length"), 30);
-  assert.equal(await ev("[...document.querySelectorAll('#nt_pan img.nt-img')].every(i=>i.loading==='lazy'&&i.decoding==='async')"), true);
+  assert.equal(await ev("[...document.querySelectorAll('#nt_pan img.nt-img')].every((i,k)=>(k<3||i.loading==='lazy')&&i.decoding==='async')"), true);
 
   await ev("(()=>{window.__lento=()=>Promise.resolve();return 1})()");
   // (c) link ?pagina=A&bloco=X no peek de B: fecha o peek, abre A, toggles abertos, X visível

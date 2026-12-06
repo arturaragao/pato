@@ -226,7 +226,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   header .rd-topo{order:3}
 }
 /* 1.2.0: celular (<=600px) — barra de abas no rodape, topo compacto, busca, "+" acima da barra, lista, editor e flashcards. Computador (>600px) nao muda. */
-.nt-busca-bt,.nt-continua,.nt-pt-n{display:none}
+.nt-busca-bt,.nt-continua,.nt-pt-n,.nt-aa{display:none}
 @media(max-width:600px){
   /* 1. barra inferior: os MESMOS botoes do #nav (mesmo onclick e arrastar para reordenar), so reposicionados */
   main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
@@ -238,24 +238,31 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   header nav button[data-k="notas"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M14 3v5h5M9 13h7M9 17h5'/%3E%3C/svg%3E")}
   header nav button[data-k="tarefas"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='3'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E")}
   header nav button[data-k="fc"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='14' height='12' rx='2'/%3E%3Cpath d='M7 3h14v12'/%3E%3C/svg%3E")}
-  header nav button[data-k="questoes"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01'/%3E%3C/svg%3E")}
-  body.ed-foco header nav{display:none}
-  body.ed-foco main{padding-bottom:calc(140px + var(--kb,0px))}
+  header nav button[data-k="questoes"]::before{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Cpath d='m6.8 8 1.4 1.4L10.6 6.8M6.8 14.2l1.4 1.4 2.4-2.6M13.5 8h4M13.5 14.5h4'/%3E%3C/svg%3E")}
+  body.ed-foco header nav,body.kb-aberto header nav{display:none}   /* item 11: teclado aberto = barra de abas escondida */
+  body.ed-foco main{padding-bottom:calc(96px + var(--kb,0px))}
+  body.kb-aberto .qa-fab{display:none!important}
   /* 2. topo compacto: marca, estado so como pontinho, 3 botoes redondos */
-  header{padding-bottom:8px}
-  .hb{flex-wrap:nowrap;gap:8px}
-  .hr{gap:4px;flex:none}
-  #sync{display:inline-flex;align-items:center;justify-content:center;width:28px;height:44px;padding:0}
+  /* 1.2.0 (itens 1-3): primeira fileira fina; pontinho de estado e botoes redondos do mesmo tamanho (32px), centralizados */
+  header{padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px}
+  .hb{flex-wrap:nowrap;gap:8px;min-height:32px}
+  .brand{font-size:1rem;gap:6px}
+  .brand svg{width:24px;height:24px}
+  .hr{gap:6px;flex:none;align-items:center}
+  #sync{display:inline-flex;align-items:center;justify-content:center;width:20px;height:32px;padding:0;margin:0}
   #sync span{display:none}
-  .hr .tg{width:44px;height:44px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
-  .rd-topo{padding-top:6px}
+  #sync i{width:9px;height:9px}
+  .hr .tg,.hr .of-btn{box-sizing:border-box;width:32px;height:32px;min-width:32px;padding:0;margin:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.8rem;line-height:1}
+  .hr .tg svg,.hr .of-btn svg{width:16px;height:16px}
+  .rd-topo{padding-top:0}
   /* 5. "+" acima da barra inferior */
   body .qa-fab{bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px}
   body.ed-foco .qa-fab{display:none!important}
   /* 3. busca no topo das Notas */
-  .nt-busca-bt{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px}
-  .nt-topo .b{min-width:44px;min-height:44px}
-  .nt-inicio{min-height:44px}
+  .nt-busca-bt{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:34px;min-height:32px;margin-left:auto}
+  .nt-topo .b{min-width:34px;min-height:32px}
+  .nt-inicio{min-height:32px}
+  .nt-aba-bt{display:none!important}
   /* 4. Continuar estudando (na lista de paginas) */
   .nt-continua{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:14px;border-radius:18px;background:var(--pri);color:var(--on-pri);text-decoration:none;min-height:56px}
   .nt-continua span{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -268,12 +275,13 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .nt-pt-nome{min-height:48px;font-size:1rem}
   .nt-pt-n{display:inline;margin-left:auto;padding-left:8px;font-size:.8rem;font-weight:600;color:var(--mut);white-space:nowrap}
   .nt-lat-acoes button{min-height:44px;padding:0 10px;font-size:.85rem}
-  /* 7. editor: barra de formatacao numa fileira, gruda acima do teclado; some quando nao esta editando */
-  .nt-barra-slot{display:none}
-  body.ed-foco .nt-barra-slot{display:block;position:fixed;left:8px;right:8px;bottom:calc(var(--kb,0px) + 8px);z-index:960;height:52px;box-sizing:border-box;padding:0 4px;border-radius:26px;background:var(--card);border:1px solid var(--bd);box-shadow:0 2px 12px rgba(40,30,70,.2)}
-  body.ed-foco .nt-barra-slot .nt-barra,body.ed-foco .nt-barra-slot .nt-barra-l{height:100%;flex-wrap:nowrap}
-  body.ed-foco .nt-barra-slot .nt-barra-l{justify-content:flex-start;overflow-x:auto;gap:0;padding:0}
-  body.ed-foco .nt-barra button{min-width:44px;min-height:44px}
+  /* 7 (1.2.0, item 12): sem barra flutuante acima do teclado; o botao "Aa" da fileira de cima mostra/esconde a fileira de formatacao */
+  .nt-aa{display:inline-flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:-.02em}
+  .nt-aa[aria-pressed="true"]{background:color-mix(in srgb,var(--pri) 14%,var(--card2));color:var(--pri-tx)}
+  .nt-topo:not(.fmt) .nt-barra-slot{display:none}
+  .nt-topo.fmt{flex-wrap:wrap}
+  .nt-topo.fmt .nt-barra-slot{display:block;order:9;flex:1 1 100%;min-width:0;border-top:1px solid color-mix(in srgb,var(--bd) 70%,transparent);margin-top:1px}
+  .nt-topo.fmt .nt-barra-l{justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap;gap:0}
   body.ed-foco .nt-topo,body.ed-foco .nt-topo.nt-oculta{transform:none!important;opacity:1!important;pointer-events:auto!important;-webkit-backdrop-filter:none;backdrop-filter:none}
   /* 8. flashcards: botoes de resposta grandes (mostram o proximo intervalo) */
   .fcg{gap:8px}
@@ -281,6 +289,61 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   /* 9. imagens das notas em largura total (toque abre o #zoom) */
   .nt-img-wrap{width:100%!important}
   .nt-img{width:100%!important;max-width:100%}
+}
+/* 1.2.0: flashcards — botoes do estudo (Sair, Encerrar discreto, seletor de bloco largo, "Frente" visivel, navegacao sutil) */
+.fc-frente{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:0 16px;border-radius:99px;border:1px solid color-mix(in srgb,var(--pri) 45%,var(--bd));background:color-mix(in srgb,var(--pri) 10%,var(--card));color:var(--pri-tx);font:700 .88rem var(--fb);cursor:pointer;touch-action:manipulation}
+.fc-frente:hover{background:color-mix(in srgb,var(--pri) 18%,var(--card))}
+.fc-frente span{font-size:1.05rem;line-height:1}
+.fcbar .fc-enc{padding:4px 8px;font-size:.72rem;font-weight:600;background:none;border:0;box-shadow:none;color:var(--mut);text-decoration:underline;text-underline-offset:2px;min-height:0}
+.fcbar .qblocos select{flex:1 1 auto;max-width:none;width:100%}
+.fc-nav2{display:none}
+.fcard{touch-action:pan-y}
+@media(hover:none),(max-width:600px){.fc-esc,.fc-dicas{display:none}}
+@media(max-width:600px){
+  .fcbar{flex-wrap:nowrap;gap:6px;align-items:center}
+  .fcbar-esq{gap:6px}
+  .fcbar .fc-sair{padding:0 12px;min-height:36px}
+  .fcbar .qblocos select{min-height:36px;padding:0 8px;font-size:.88rem}
+  .fcwrap{display:block;margin-bottom:6px}
+  .fcwrap>.fcnav-bt{display:none}
+  .fc-nav2{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 12px;color:var(--mut);font-size:.82rem;font-weight:600}
+  .fc-nav2 button{width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--mut);font-size:1.1rem;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+  .fc-nav2 button:disabled{opacity:.35}
+}
+/* 1.2.0: Notas no celular — painel de paginas grande, titulo alinhado, toggles/leitura de app, imagens carregando, transicoes */
+.nt-lat-cab{display:none}
+.nt-img-wrap.carregando,.nt-img-wrap.erro{position:relative;min-width:min(100%,320px);min-height:140px;border-radius:10px;background:var(--card2);overflow:hidden}
+.nt-img-wrap.carregando>img,.nt-img-wrap.erro>img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.nt-img-wrap.carregando::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--tx) 9%,transparent),transparent);transform:translateX(-100%);animation:pt-shimmer 1.3s ease-in-out infinite}
+@keyframes pt-shimmer{to{transform:translateX(100%)}}
+.nt-img-wrap.erro{cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1.35}
+.nt-img-wrap.erro::after{content:"Não carregou · tocar para tentar de novo";padding:14px;text-align:center;font-size:.82rem;color:var(--mut)}
+.nt-img-wrap.erro .nt-img-h,.nt-img-wrap.carregando .nt-img-h{display:none}
+@keyframes pt-fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+main.pt-fade{animation:pt-fade .18s ease-out}
+.nt-conteudo.nt-troca{animation:pt-fade .18s ease-out}
+@media(prefers-reduced-motion:reduce){main.pt-fade,.nt-conteudo.nt-troca,.nt-img-wrap.carregando::before{animation:none}}
+@media(max-width:600px){
+  /* 14. lista de paginas: painel flutuante grande sobreposto (nao a gaveta estreita) */
+  .nt-corpo .nt-lat{left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-x:hidden;overflow-y:auto;border:1px solid var(--bd);border-radius:20px;padding:0 14px 16px;animation:pt-fade .18s ease-out}
+  .nt-lat-cab{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;margin:0 -14px 6px;padding:10px 8px 8px 16px;background:var(--card);border-bottom:1px solid var(--bd);border-radius:20px 20px 0 0;touch-action:none}
+  .nt-lat-cab b{font-size:1.05rem}
+  .nt-lat-x{width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--card2);color:var(--tx);font-size:1.05rem;line-height:1;cursor:pointer}
+  .nt-corpo:not(.lat-off) .nt-lat-fundo{background:rgba(20,15,35,.5)}
+  /* 15. titulo alinhado a esquerda com o texto; setas voltar/avancar numa linha propria pequena acima */
+  .nt .nt-titulo-wrap{display:block;padding-left:26px;margin-top:32px}
+  .nt .nt-lat-trilha{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;position:static;width:100%;max-width:none;margin:0 0 4px}
+  .nt .nt-nav-lat{order:2;width:auto;margin:0 0 0 auto;gap:2px}
+  .nt .nt-volta-ic{width:32px;height:32px}
+  .nt .nt-pagina-titulo{display:block;min-height:0;width:100%;text-align:left;font-size:28px}
+  /* 16. leitura como app: toggles com alvo de toque maior, linha inteira clicavel */
+  .nt-pm [data-type="details"]{margin:3px 0}
+  .nt .nt-seta{width:44px;height:44px;font-size:.85rem;line-height:44px}
+  .nt-pm summary{min-height:44px;display:flex;align-items:center}
+  .nt-pm{font-size:1.02rem;line-height:1.6}
+  .nt-pm p{margin:.5em 0}
+  .nt .nt-img-wrap{margin:10px 0}
+  .nt .nt-img{border-radius:10px}
 }/* aba Semana (build/semana.js) */
 .sm{display:flex;flex-direction:column;gap:14px}
 .sm .card{margin:0}
@@ -1422,7 +1485,7 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 .marcos{display:flex;flex-wrap:wrap;gap:8px}.marco{font:600 .82rem var(--fb);border:1px dashed var(--bd);border-radius:99px;padding:5px 12px;color:var(--mut)}.marco.on{border:1px solid color-mix(in srgb,var(--warn) 60%,var(--bd));color:var(--tx);background:color-mix(in srgb,var(--warn) 14%,var(--card))}.marco.on{}
 .pnw{border:1px dashed color-mix(in srgb,var(--pri) 45%,var(--bd));border-radius:16px;padding:8px;margin-bottom:14px}.pnw .card{margin-bottom:0}.pnbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 6px 8px}.pnbar span{display:flex;gap:6px}.pnbar button{padding:5px 12px;font-size:.82rem}.pnc{pointer-events:none;opacity:.85;max-height:150px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
 </style>
-<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.1.7</small></div>
+<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.2.0</small></div>
 <div class="hr"><button type="button" id="rd_sync" onclick="rdSyncAbre()" aria-live="polite">Aguardando</button><span id="sync" class="local" onclick="rdSyncAbre()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();rdSyncAbre()}" role="button" tabindex="0"><i></i><span>Local</span></span><button type="button" id="of_btn" class="tg of-btn" onclick="ofAlterna()" title="Baixar offline · calculando…" aria-label="Baixar offline" aria-pressed="false" data-estado="off"></button><button class="tg" id="tg" onclick="ciclaTema()"></button><button type="button" class="tg cfg-ic" id="cfg_btn" onclick="go('config')" title="Configurações" aria-label="Configurações"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></div>
 <div class="rd-topo"><button type="button" id="rd_aviso" class="rd-erro" onclick="rdPerdasAbre()" hidden></button></div><nav id="nav"></nav><div id="rd_faixa" class="rd-faixa" role="alert" hidden></div></header>
 <main id="app"></main>
@@ -1430,5 +1493,5 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 <script src="vendor/tiptap.js"></script>
 <div id="zoom" hidden><div id="zbar"><button onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><span id="zinfo"></span><button onclick="zStep(1)" aria-label="Próxima imagem">›</button><button onclick="zScale(1/1.4)" aria-label="Diminuir">−</button><button onclick="zScale(1.4)" aria-label="Aumentar">+</button><button onclick="zFit()">Ajustar</button><button onclick="zClose()">Fechar</button></div><div id="zst"><button type="button" class="znav zprev" onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><img id="zimg" alt="" draggable="false"><button type="button" class="znav znext" onclick="zStep(1)" aria-label="Próxima imagem">›</button><div id="zcap" hidden></div></div></div>
 
-<script>window.BCBR_VERSAO="1.1.7"</script><script src="shim.js?v=1.1.7"></script>
+<script>window.BCBR_VERSAO="1.2.0"</script><script src="shim.js?v=1.2.0"></script>
 </body></html>

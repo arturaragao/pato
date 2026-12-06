@@ -114,7 +114,7 @@ test('Radio 1.62.0: Notas rápidas, Baixar offline e Preliminares com dias abert
     await C.abre('notas');
     await ate("typeof NT!=='undefined'&&!!NT.ed&&NT.ed.state.doc.childCount>=300",15000);
     // Confere lazy/async nas imagens
-    const imgAttrs=await ev("(()=>{const im=document.querySelector('img.nt-img');return im?{loading:im.getAttribute('loading')||im.loading,decoding:im.getAttribute('decoding')||im.decoding}:null})()");
+    const imgAttrs=await ev("(()=>{const l=document.querySelectorAll('img.nt-img'),im=l[3]||l[l.length-1];return im?{loading:im.getAttribute('loading')||im.loading,decoding:im.getAttribute('decoding')||im.decoding}:null})()");
     assert.deepEqual(imgAttrs,{loading:'lazy',decoding:'async'});
 
     // Instrumenta contagem de saves e posiciona o cursor no primeiro bloco

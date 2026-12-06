@@ -124,3 +124,10 @@ lyTemaCor();
 new MutationObserver(lyTemaCor).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',lyTemaCor);
 render();
+
+/* 1.2.0 (item 20): entrada suave (fade + deslize curto ~180 ms) ao trocar de aba; respeita prefers-reduced-motion */
+function ptFade(){
+  const m=document.getElementById('app');
+  if(!m||(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
+  m.classList.remove('pt-fade');void m.offsetWidth;m.classList.add('pt-fade');
+}

@@ -2,7 +2,7 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "1.1.7"
+VERSAO = "1.2.0"
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
 # 1.64.0: Preliminares fechados por padrão (lembra abertos); botão offline clean com check verde nítido e anel/barra %; aviso sem texto; flashcards HTML sanitizado/formatado + painel <= 90 px + imagens (caminhos/acentos/cache); 403/429 com espera e mensagem sem "sem conexão"
 # 1.63.0: Flashcards — atalhos (Espaço vira/volta, Enter próximo, G abre/fecha imagem), filtros/grupos por tema e com/sem imagem, flashcards/questoes.json, bloco diário de 100 ("Hoje: 100 cards"); Notas: cursor no fim do texto colado
@@ -49,6 +49,8 @@ troca("const $=s=>document.querySelector(s);", "window.BCBR_APP_ATIVO=true;\ncon
 troca("const imgSrc=u=>String(u).startsWith('u:')?",
       "const imgSrc=u=>String(u).startsWith('gh:')?(window.BCBR&&BCBR.imgPronta(String(u).slice(3))||'./img/'+String(u).slice(3).split('/').map(encodeURIComponent).join('/')):String(u).startsWith('u:')?")
 # 1.19.1: botão de tema só com ícone (Artur: com a versão do APK no topo ele descia para outra linha)
+# 1.2.0: celular profissional (topo fino, flashcards sem colunas, Notas com Aa, painel de paginas, imagens com placeholder, transicoes)
+troca("if(!zmoved&&e.target===st)zClose();up(e)", "if(!zmoved&&e.target===st)zClose();else if(zs<=1.05&&zp.size===1&&Math.abs(zy)>110)zClose();up(e)")
 # 1.1.7: Pato nao herda o escuro forcado do Radio nas telas Questoes/quiz/fim: no automatico tudo segue o tema claro
 troca("(tela==='questoes'||tela==='quiz'||tela==='fim'?'dark':'light')", "'light'")
 troca("b.textContent=t==='auto'?'Tema: auto':t==='claro'?'Tema: claro':'Tema: escuro'",
@@ -175,6 +177,7 @@ troca("const tabs=[['geral','Geral'],['agenda','Agenda'],['atalhos','Atalhos'],[
 troca("function cfgGeral(){", "function cfgGeral(){const sg=window.BCBR?.sessaoGoogle?.();const contaHtml=sg?`<div class=\"card\"><h2>Conta Google</h2><p class=\"mut\">Conectada como <b>${esc(sg.email||'')}</b></p><button type=\"button\" class=\"b s\" onclick=\"BCBR.sairGoogle()\">Sair da conta</button></div>`:'';return contaHtml+`<div class=\"card\"><h2>Aparência</h2><p class=\"row\"><label>Tamanho do texto <input id=\"c_fs\" type=\"range\" min=\"80\" max=\"125\" step=\"1\" value=\"${cfg.fs||93}\" oninput=\"cfg.fs=+this.value;aplicaTema();$('#fsv').textContent=this.value+'%'\" onchange=\"persist('_est')\" style=\"width:200px\"><b id=\"fsv\">${cfg.fs||93}%</b></label> <button class=\"b s\" onclick=\"cfg.fs=93;aplicaTema();persist('_est');render()\">Padrão</button></p><div class=\"row\">${[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(([k,n])=>`<button class=\"b ${cfg.tema===k?'':'s'}\" onclick=\"cfg.tema='${k}';saveL('pato_tema',cfg.tema);aplicaTema();persist('_est');render()\">${n}</button>`).join('')}</div></div><div class=\"card\"><h2>Flashcards</h2><p class=\"row\"><label>Cartões novos por dia <input id=\"c_fn\" type=\"number\" min=\"0\" max=\"500\" value=\"${cfg.fcNovos}\" onchange=\"cfg.fcNovos=+this.value;persist('_est')\" style=\"width:80px\"></label><label>Máx. revisões por dia <input id=\"c_fm\" type=\"number\" min=\"10\" max=\"2000\" value=\"${cfg.fcMax}\" onchange=\"cfg.fcMax=+this.value;persist('_est')\" style=\"width:90px\"></label></p><label class=\"check\" style=\"display:block;margin:6px 0\"><input type=\"checkbox\" id=\"c_fnp\" ${cfg.fcNovosPrimeiro?'checked':''} onchange=\"cfg.fcNovosPrimeiro=this.checked;persist('_est')\"> Flashcards: novos primeiro (sem repetir errado na mesma sessão)</label></div>`} function cfgGeralOrig(){")
 troca("quiz:vQuiz,", "quiz:vQuizQ,questoes:vQuestoes,")
 troca("function go(t,s){tela=t;", "function go(t,s){if(tela==='notas'&&typeof ntAntes==='function')ntAntes();if(t==='questoes'&&qAbre())return;if(t==='fc'&&!s&&fcAbre())return;if(t==='tarefas')smkIni();tela=t;")
+troca("if(t==='tarefas')smkIni();tela=t;", "if(t==='tarefas')smkIni();if(tela!==t)setTimeout(()=>{if(typeof ptFade==='function')ptFade()},0);tela=t;")
 troca("const ativa=tela==='quiz'||tela==='fim'?'':", "const ativa=tela==='quiz'?'questoes':tela==='fim'?'':")
 troca("$('#app').innerHTML=f();", "document.getElementById('cfg_btn')?.classList.toggle('on',tela==='config');qPinta(f());")
 # atalhos do zoom configuráveis (Config > Atalhos)
