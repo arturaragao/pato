@@ -1,4 +1,4 @@
-// Banco CBR app 1.5.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.5.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -10429,7 +10429,6 @@ function vEstudarPt(){
   if(!todas.length)return `${banner}${gestao}`;
   const areas=[...new Set(todas.map(q=>ptEsCaminho(q)[0]))].sort((a,b)=>String(a).localeCompare(String(b),'pt'));
   const filtros=[
-    ptEsSelect('Área','area',[['','Todas'],...areas.map(a=>[a,a])]),
     ptEsSelect('Etapa','etapa',[['','Todas'],['teórica','teórica'],['prática','prática']]),
     ptEsSelect('Dificuldade','dif',[['','Todas'],...Object.entries(DIF).map(([k,v])=>[k,v.nome])]),
     ptEsSelect('Status','status',[['todas','Todas'],['novas','Não vistas'],['erradas','Que errei'],['duvida','Dúvida/chute'],['vencidas','Revisão vencida']]),
