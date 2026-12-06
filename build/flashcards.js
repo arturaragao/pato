@@ -1045,9 +1045,14 @@ function fcArvoreHtml(arv){
   fcNos=[];fcNoMapa=new Map();fcNoRaiz=[...arv.areas,...(arv.sem?[arv.sem]:[])];
   const reg=o=>{fcNoMapa.set(o.k,o);o.filhos.forEach(reg)};fcNoRaiz.forEach(reg);
   const ct=o=>`${o.n}${o.venc?` <em class="fc-v">${o.venc} venc.</em>`:''}${o.novo?` <em class="fc-nv">${o.novo} ${o.novo===1?'novo':'novos'}</em>`:''}`;
-  const html=arvNos(fcNoRaiz,{qn:norm(fcArvQ||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>fcArvAberto.has(o.k),key:o=>o.k,
-    arg:k=>{fcNos.push(fcNoMapa.get(k));return fcNos.length-1},
-    tglJs:(i,leaf)=>leaf?`fcNoSel(${i})`:`fcNoAbre(${i})`,selJs:i=>`fcNoSel(${i})`,est:k=>fcNoEst(fcNoMapa.get(k))});
+  const idx=o=>{fcNos.push(o);return fcNos.length-1};
+  const opt={qn:norm(fcArvQ||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>fcArvAberto.has(o.k),key:o=>o.k,
+    arg:k=>idx(fcNoMapa.get(k)),
+    tglJs:(i,leaf)=>leaf?`fcNoSel(${i})`:`fcNoAbre(${i})`,selJs:i=>`fcNoSel(${i})`,est:k=>fcNoEst(fcNoMapa.get(k))};
+  // 1.5.0: grandes áreas em painéis pastel (pn-paineis.js); clicar abre a árvore de temas da área
+  const html=pnHtml({areas:fcNoRaiz,qn:opt.qn,kids:opt.kids,nm:opt.nm,key:opt.key,ct:o=>o.n,un:['cartão','cartões'],
+    prog:o=>o.venc||o.novo?[o.venc?`${o.venc} venc.`:'',o.novo?`${o.novo} ${o.novo===1?'novo':'novos'}`:''].filter(Boolean).join(' · '):'em dia',
+    est:opt.est,aberto:o=>fcArvAberto.has(o.k),idx,tgl:i=>`fcNoAbre(${i})`,sel:i=>`fcNoSel(${i})`,arvore:o=>arvNos([o],opt)});
   return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum tema encontrado.</p>'}</div>`;
 }
 function fcArvSelBar(){   // chips dos nós inteiros marcados (o mais alto de cada ramo)
@@ -1089,7 +1094,7 @@ function vFc(){
       <button type="button" class="${fcImg==='sem'?'on':''}" onclick="fcImgSet('sem')">Sem imagem (${nSem})</button>
     </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';render()">Limpar filtros</button>`:''}</div>
   <div class="row fc-arv-bus"><input id="fc_arvq" type="search" placeholder="Buscar tema (ex.: rim, BI-RADS, endometriose)" aria-label="Buscar tema" value="${esc(fcArvQ)}" onchange="fcArvQ=this.value;render()"></div>
-  ${(()=>{const h=fcArvoreHtml(arv);return fcArvSelBar()+h})()}
+  ${(()=>{const h=fcArvoreHtml(arv);return `<div class="pn-barra">${casHtml('fc',fcCasCfg())}</div>`+fcArvSelBar()+h})()}
   <p class="mut fc-arv-res">${nSel} cartões ${temFiltro?`no filtro (de ${c.tot})`:'ativos'} · ${cfg.fcNovosPrimeiro?'novos primeiro (sem limite diário)':`${cfg.fcNovos} novos e ${cfg.fcMax} revisões por dia`}</p>
   ${fcLotesHtml()}
   <label class="check" style="margin-top:10px;font-size:.86rem"><input type="checkbox" id="fc_novos_pri" ${cfg.fcNovosPrimeiro?'checked':''} onchange="cfg.fcNovosPrimeiro=this.checked;persist('_est');render()"> Novos primeiro (sem repetir errado na mesma sessão)</label></div>

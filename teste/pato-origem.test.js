@@ -3,13 +3,14 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const raiz = path.resolve(__dirname, '..');
 const estudar = fs.readFileSync(path.join(raiz, 'build/pato-estudar.js'), 'utf8').replace(/\r\n/g, '\n');
 const painel = fs.readFileSync(path.join(raiz, 'build/pato-painel.js'), 'utf8').replace(/\r\n/g, '\n');
+const casc = fs.readFileSync(path.join(raiz, 'build/cascata.js'), 'utf8').replace(/\r\n/g, '\n') + '\n' + fs.readFileSync(path.join(raiz, 'build/pato-paineis.js'), 'utf8').replace(/\r\n/g, '\n');   // 1.5.0: vEstudarPt usa casHtml/pnHtml
 const app = fs.readFileSync(path.join(raiz, 'app.js'), 'utf8');
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 function ctx(extra = {}) {
   const c = { norm, esc: s => String(s), log: [], Q: [], srs: {}, etapaDe: () => '?', ...extra };
   vm.createContext(c);
   // isMeta como no montar.py: META do artefato + ano solto + tag de origem
-  vm.runInContext(estudar + "\nconst isMeta=t=>new Set(['medicina']).has(norm(t))||/^20\\d\\d$/.test(t)||ptTagOrigem(t);" + painel, c);
+  vm.runInContext(casc + "\n" + estudar + "\nconst isMeta=t=>new Set(['medicina']).has(norm(t))||/^20\\d\\d$/.test(t)||ptTagOrigem(t);" + painel, c);
   Object.assign(c, vm.runInContext('({ptEs,ptOrigemTxt,ptCabQ,ptAreaId})', c));   // let/const do script não viram propriedades do contexto
   return c;
 }

@@ -65,6 +65,8 @@ function criaCtx({cards=[],fcs={},fcAv={},cfg={},resumos=[],agora}={}){
     trecho('function blocoPainel({','const DIFV='),
     trecho('// ===== árvore compartilhada','// ---- árvore: grande'),   // Radio 1.88.0: selEstado/selToggle/arvNos (fcArvoreHtml usa o mesmo componente da Questões)
     fs.readFileSync(path.join(__dirname,'..','build','flashcards.js'),'utf8'),
+    fs.readFileSync(path.join(__dirname,'..','build','cascata.js'),'utf8'),
+    fs.readFileSync(path.join(__dirname,'..','build','pato-paineis.js'),'utf8'),   // Pato 1.5.0: vFc usa casHtml/pnHtml
     fs.readFileSync(path.join(__dirname,'..','build','notas.js'),'utf8').match(/function ntResumoBtn\(\)\{[\s\S]*?\nfunction ntResumoFc\([\s\S]*?\n(?=\/\/|function vNotas)/)[0]
   ].join('\n');
   vm.runInContext(src+';cfg=normCfg(cfg);this.ev=s=>eval(s);',ctx);

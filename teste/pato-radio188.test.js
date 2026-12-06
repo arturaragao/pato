@@ -112,10 +112,10 @@ test('7: envio pendurado nao prende a fila — vigia devolve false, a alteracao 
 test('3/4: Flashcards — arvore compartilhada: area marcada = todas as folhas; parcial; chips; busca', () => {
   const c = { esc: s => String(s ?? '').replaceAll('"', '&quot;'), norm: s => String(s).toLowerCase(), ek: s => JSON.stringify(s), stp() {}, render() {}, fcSelTemas: new Set(), fcArvAberto: new Set(['neuro|']), fcNos: [], fcArvQ: '' };
   c.arvNos = null;
-  vm.runInNewContext([fn('arvNos'), 'let fcNoMapa=new Map(),fcNoRaiz=[]', 'const fcNoEst=' + app.match(/const fcNoEst=([^\n]*)\n/)[1], fn('fcArvoreHtml'), fn('fcArvSelBar'), fn('fcNoSelK'), fn('fcNoSel'), 'ctx.f={fcArvoreHtml,fcArvSelBar,fcNoSel}'].join('\n'), Object.assign(c, { ctx: c }));
+  vm.runInNewContext([fn('arvNos'), fs.readFileSync(path.join(raiz, 'build/pato-paineis.js'), 'utf8').replace(/\r\n/g, '\n'), 'let fcNoMapa=new Map(),fcNoRaiz=[]', 'const fcNoEst=' + app.match(/const fcNoEst=([^\n]*)\n/)[1], fn('fcArvoreHtml'), fn('fcArvSelBar'), fn('fcNoSelK'), fn('fcNoSel'), 'ctx.f={fcArvoreHtml,fcArvSelBar,fcNoSel}'].join('\n'), Object.assign(c, { ctx: c }));
   const arv = { areas: [{ k: 'neuro|', label: 'Neuro', n: 3, venc: 1, novo: 0, folhas: ['neuro|v|a', 'neuro|v|b'], filhos: [{ k: 'neuro|v|', label: 'Vasc', n: 3, venc: 1, novo: 0, folhas: ['neuro|v|a', 'neuro|v|b'], filhos: [] }] }], sem: null };
   let h = c.f.fcArvoreHtml(arv);
-  assert.match(h, /<div class="trw ar op"[^>]*>.*<span class="ct">3[^<]*<em class="fc-v">1 venc\.<\/em><\/span><span class="ck "/, 'circulo da grande area depois da contagem');
+  assert.match(h, /<div class="pn pc\d ab"[^>]*data-k="neuro\|"[\s\S]*<span class="ck "[\s\S]*<b>3<\/b> cartões[\s\S]*1 venc\./, 'painel da grande área com círculo, contagem e vencidos');
   c.fcSelTemas.add('neuro|v|a');
   assert.match(c.f.fcArvoreHtml(arv), /<span class="ck part"[^>]*aria-checked="mixed"/);
   assert.equal(c.f.fcArvSelBar(), '', 'so parte marcada: sem chip de no inteiro');

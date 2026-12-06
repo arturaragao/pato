@@ -80,12 +80,19 @@ function ptEsArvoreHtml(arv){
   const mapa=new Map(),reg=o=>{mapa.set(o.k,o);o.filhos.forEach(reg)};arv.areas.forEach(reg);
   const est=k=>{const o=mapa.get(k),s=o.ids.filter(id=>ptEs.sel.has(id)).length;return !s?'':s===o.ids.length?'on':'part'};
   const ct=o=>{const ac=o.resp?Math.round(o.ok/o.resp*100):null;return `${o.n}${ac==null?' <em class="fc-nv">nova</em>':` <em class="${ac>=70?'fc-ok':ac>=60?'fc-nv':'fc-v'}">${ac}%</em>`}`};
-  const html=arvNos(arv.areas,{qn:norm(ptEs.q||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>ptEs.abertos.has(o.k),key:o=>o.k,
-    arg:k=>{ptEs.nos.push(mapa.get(k));return ptEs.nos.length-1},
-    tglJs:(i,leaf)=>leaf?`ptEsSel(${i})`:`ptEsAbre(${i})`,selJs:i=>`ptEsSel(${i})`,est});
+  ptEs.mapa=mapa;ptEs.raiz=arv.areas;ptEs.est=est;
+  const idx=o=>{ptEs.nos.push(o);return ptEs.nos.length-1};
+  const opt={qn:norm(ptEs.q||''),nm:o=>o.label,kids:o=>o.filhos,ct,open:o=>ptEs.abertos.has(o.k),key:o=>o.k,
+    arg:k=>idx(mapa.get(k)),
+    tglJs:(i,leaf)=>leaf?`ptEsSel(${i})`:`ptEsAbre(${i})`,selJs:i=>`ptEsSel(${i})`,est};
+  // 1.5.0: grandes áreas em painéis pastel (pato-paineis.js); clicar abre a árvore de temas da área
+  const html=pnHtml({areas:arv.areas,qn:opt.qn,kids:opt.kids,nm:opt.nm,key:opt.key,ct:o=>o.n,un:['questão','questões'],
+    prog:o=>o.resp?`acerto ${Math.round(o.ok/o.resp*100)}%`:'sem respostas',
+    est,aberto:o=>ptEs.abertos.has(o.k),idx,tgl:i=>`ptEsAbre(${i})`,sel:i=>`ptEsSel(${i})`,arvore:o=>arvNos([o],opt)});
   return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas das questões">${html||'<p class="mut">Nada neste filtro.</p>'}</div>`;
 }
 function ptEsSel(i){const o=ptEs.nos[i];if(!o)return;const todos=o.ids.every(id=>ptEs.sel.has(id));o.ids.forEach(id=>todos?ptEs.sel.delete(id):ptEs.sel.add(id));render()}
+function ptEsSelK(k){const o=ptEs.mapa&&ptEs.mapa.get(k);if(!o)return;const todos=o.ids.every(id=>ptEs.sel.has(id));o.ids.forEach(id=>todos?ptEs.sel.delete(id):ptEs.sel.add(id));render()}
 function ptEsAbre(i){const o=ptEs.nos[i];if(!o)return;ptEs.abertos.has(o.k)?ptEs.abertos.delete(o.k):ptEs.abertos.add(o.k);render()}
 function ptEsFiltro(c,v){ptEs.f[c]=v;render()}
 // chips de Origem: fontes (SBP primeiro) e anos (mais recente primeiro; só os das fontes marcadas); contagens sobre todas as questões com gabarito
@@ -140,7 +147,7 @@ function vEstudarPt(){
   <div class="row">${filtros}</div>
   <div class="fc-arv-cab"><h3>Temas e subtemas</h3>${nSel?`<button type="button" class="b s fc-limpa" onclick="ptEs.sel.clear();render()">Limpar (${nSel})</button>`:''}</div>
   <div class="row fc-arv-bus"><input id="pt_tq" type="search" placeholder="Buscar tema (ex.: mama, linfoma)" aria-label="Buscar tema" value="${esc(ptEs.q||'')}" onchange="ptEs.q=this.value;render()"></div>
-  ${ptEsArvoreHtml(arv)}
+  ${(()=>{const h=ptEsArvoreHtml(arv);return `<div class="pn-barra">${casHtml('est',ptEsCasCfg())}</div>`+h})()}
   <p class="mut fc-arv-res">Marque áreas, temas ou subtemas (o círculo marca todos os de dentro) e toque em Começar; sem marcar nada, sorteia de todo o filtro. O número ao lado é a quantidade de questões; a porcentagem, o seu acerto.</p>
   ${ptEsOrigemHtml(todas)}
   <div class="row"><button type="button" class="b s" onclick="ptQAbreModal()">+ Nova questão</button></div></div>

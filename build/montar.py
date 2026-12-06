@@ -2,7 +2,7 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "1.4.0"
+VERSAO = "1.5.0"
 # 1.4.0: aba Painel (estatísticas por área da patologia, foco, treinar por tema; celular em "Mais"); cabeçalho da questão só com origem e ano; origem/ano fora da árvore de temas + filtro Origem; árvore das Questões no visual do Radio
 # 1.3.1: questões dissertativas (SBP): Ver resposta esperada + Acertei/Errei; resposta entra na busca; n de questão pode ser texto ("3a")
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
@@ -156,6 +156,7 @@ troca("qa:'a',smdel:'f'", "qa:'a',smdel:'f',smurg:'u'")
 troca("smdel:'Apagar a tarefa selecionada'", "smdel:'Apagar a tarefa selecionada',smurg:'U = urgente (tarefa selecionada)'")
 troca("sem:['smdel']", "sem:['smdel','smurg']")
 troca("const TABS=[['hoje','Hoje'],['estudar','Estudar'],['fc','Flashcards'],['painel','Painel'],['banco','Banco'],['config','Config']];", "const TABS=[['notas','Notas'],['tarefas','Tarefas'],['fc','Flashcards'],['questoes','Questões'],['painel','Painel']];")
+# 1.5.0: seletor em cascata "Selecionar temas" (porte do Radio 1.89.0; build/cascata.js) e grandes áreas em painéis pastel nas abas Questões e Flashcards (build/pato-paineis.js)
 # 1.4.0: Painel com as áreas da patologia (campo ar da questão), origem/ano fora dos temas, cabeçalho só com origem e ano (build/pato-painel.js)
 troca("if(ov) return ov; if(q.ar&&AREA_BY[q.ar]) return q.ar;", "if(ov&&AREA_BY[ov]) return ov; if(q.ar&&String(q.ar).trim()) return ptAreaRegistra(q.ar);")
 troca("const isMeta=t=>META.has(norm(t))||/^20\\d\\d$/.test(t);", "const isMeta=t=>META.has(norm(t))||/^20\\d\\d$/.test(t)||ptTagOrigem(t);")
@@ -197,7 +198,7 @@ troca("$('#app').innerHTML=f();", "document.getElementById('cfg_btn')?.classList
 # atalhos do zoom configuráveis (Config > Atalhos)
 troca("if(e.key==='Escape')zClose();else if(e.key==='ArrowRight')zStep(1);else if(e.key==='ArrowLeft')zStep(-1);else if(e.key==='+'||e.key==='=')zScale(1.4);else if(e.key==='-')zScale(1/1.4);else if(e.key==='0')zFit();return}",
       "if(e.key==='Escape')zClose();else if(keyIs(e,'znext'))zStep(1);else if(keyIs(e,'zprev'))zStep(-1);else if(keyIs(e,'zin')||(KEY('zin')==='+'&&e.key==='='))zScale(1.4);else if(keyIs(e,'zout'))zScale(1/1.4);else if(keyIs(e,'zfit'))zFit();return}")
-js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-estudar.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-painel.js", encoding="utf8").read()
+js = js + "\n\n" + open(f"{R}/build/questoes.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-cadastro.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-estudar.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-painel.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/cascata.js", encoding="utf8").read() + "\n\n" + open(f"{R}/build/pato-paineis.js", encoding="utf8").read()
 # reordenar cartões arrastando (22/10/2026): botões de restaurar em Config + arrastar/segurar (build/layout.js)
 troca("${layoutUI()}${pesosUI()}", "${layoutUI()}${ordemUI()}${pesosUI()}")
 js = js + "\n\n" + open(f"{R}/build/layout.js", encoding="utf8").read()
@@ -205,7 +206,7 @@ js = open(f"{R}/build/sync-fila.js", encoding="utf8").read() + "\n\n" + open(f"{
 
 open(f"{R}/app.js", "w", encoding="utf8").write(f"// Pato app {VERSAO} — gerado por build/montar.py a partir do artefato (não editar à mão)\n" + js)
 
-css = open(f"{R}/build/extra.css", encoding="utf8").read() + open(f"{R}/build/semana.css", encoding="utf8").read() + open(f"{R}/build/questoes.css", encoding="utf8").read() + open(f"{R}/build/layout.css", encoding="utf8").read() + open(f"{R}/build/notas.css", encoding="utf8").read()
+css = open(f"{R}/build/extra.css", encoding="utf8").read() + open(f"{R}/build/semana.css", encoding="utf8").read() + open(f"{R}/build/questoes.css", encoding="utf8").read() + open(f"{R}/build/layout.css", encoding="utf8").read() + open(f"{R}/build/notas.css", encoding="utf8").read() + open(f"{R}/build/cascata.css", encoding="utf8").read() + open(f"{R}/build/pato-paineis.css", encoding="utf8").read()
 pwa = ('<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
        '<meta name="theme-color" content="#221f2b" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#6f5aa8" media="(prefers-color-scheme: light)"><meta name="apple-mobile-web-app-capable" content="yes">')
 head = head.replace("<style>", pwa + "<style>", 1).replace("</style>", css + "</style>", 1)

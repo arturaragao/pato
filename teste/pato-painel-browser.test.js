@@ -32,7 +32,7 @@ test('Pato 1.4.0: Painel, árvore de temas, filtro Origem e cabeçalho', { timeo
     const arv = await ev("document.querySelector('.arv').innerText");
     assert.doesNotMatch(arv, /SBP|TE 20/);
     assert.match(arv, /Patologia geral/);
-    assert.equal(await ev("document.querySelectorAll('.arv .trw.ar').length"), 4);
+    assert.equal(await ev("document.querySelectorAll('.arv .pn').length"), 4);
     assert.equal(await ev("document.querySelector('.fc-cab-t b').textContent"), '28');
     assert.match(await ev("document.querySelector('.pt-orig').innerText"), /Fonte[\s\S]*SBP[\s\S]*Pathology Outlines[\s\S]*Ano[\s\S]*2024[\s\S]*2023[\s\S]*2012/i);
     // fonte SBP: 24; + ano 2012: 8; + ano 2023: 16; limpar volta a 28
@@ -43,7 +43,7 @@ test('Pato 1.4.0: Painel, árvore de temas, filtro Origem e cabeçalho', { timeo
     await ev("[...document.querySelectorAll('.pt-orig .tag')].find(b=>b.textContent.startsWith('2023')).click();1"); await espera(200);
     assert.equal(await ev("document.querySelector('.fc-cab-t b').textContent"), '16');
     // combina com tema marcado: marca a área Mama (6 SBP de 2012+2023 → 4 + 0 de outro site fora da fonte) e confere o "Começar (n de m)"
-    await ev("[...document.querySelectorAll('.arv .trw.ar')].find(b=>b.textContent.includes('Mama')).querySelector('.ck').click();1"); await espera(200);
+    await ev("[...document.querySelectorAll('.arv .pn')].find(b=>b.textContent.includes('Mama')).querySelector('.ck').click();1"); await espera(200);
     const bt = await ev("document.querySelector('.fc-cab-bt').textContent");
     assert.match(bt, /\(4 de 4\)/);
     await ev("ptEsOrigLimpa();ptEs.sel.clear();render();1"); await espera(200);
