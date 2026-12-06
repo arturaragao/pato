@@ -1,7 +1,8 @@
 // ===== Pato 1.4.0: aba Painel (mesmo painel do Radio, adaptado à patologia) =====
 // As "áreas" do Painel são o campo "ar" da questão (texto livre do Pato): cada valor vira uma área registrada na hora (AREAS/AREA_BY do artefato),
 // com id estável derivado do nome (prefixo "a-"). As áreas fixas da radiologia continuam no artefato mas só aparecem se uma questão sem "ar" casar com elas. Sem data de prova do CBR: o Foco não fala em dias.
-const ptAreaId=s=>'a-'+String(typeof norm==='function'?norm(s):s).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+// 1.5.2: function (içada), não const — areaDe() chama ptAreaRegistra durante o carregamento do banco, antes deste trecho rodar (TDZ travava em "Carregando o banco").
+function ptAreaId(s){return 'a-'+String(typeof norm==='function'?norm(s):s).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}
 function ptAreaRegistra(ar){
   const nome=String(ar||'').trim();if(!nome)return 'sem';
   if(AREA_BY[nome])return nome;   // id já conhecido (compatível com o Radio)
