@@ -89,6 +89,7 @@ window.addEventListener('keydown',e=>{
   if(GS.on&&(k==='ArrowLeft'||k==='ArrowRight')){para();galVai(q.id,GS.t,k==='ArrowRight'?1:-1);qMarcaGal();return}
   if(GS.on&&k==='Escape'){GS.on=false;qMarcaGal();return}
   if(ehDis(q)&&!fb&&(k==='Enter'||k===' ')&&!(sess.rv&&sess.rv[q.id])){para();qDisVer();return}   // dissertativa: Enter/Espaço mostra a resposta esperada
+  if(ehDis(q)&&!fb&&sess.rv&&sess.rv[q.id]){const cf=keyIs(e,'cert')||k==='Enter'?'certeza':keyIs(e,'duv')?'duvida':keyIs(e,'chu')?'chute':'';if(cf){para();qDisResp(true,cf);return}}   // dissertativa revelada: mesmas teclas de confiança da objetiva (Enter = certeza)
   if(fb||(k!=='ArrowUp'&&k!=='ArrowDown'))return;   // depois de responder ↑/↓ rolam a página (handler do app)
   para();const L=Object.keys(q.alts),n=L.length,c=L.indexOf(selAtual());
   if(!n){qRola(k==='ArrowDown'?1:-1);return}   // dissertativa: sem alternativas, as setas só rolam
@@ -182,11 +183,11 @@ if(typeof responder==='function'){responder=qFixaScroll(responder);escolher=qFix
 // "Ver resposta esperada" revela o texto; "Acertei"/"Errei" gravam como as objetivas (ok true/false). No Banco/lista só mostra a resposta.
 function ehDis(q){return !!q&&q.tipo==='dissertativa'}
 function qDisVer(){const q=cur();(sess.rv??={})[q.id]=1;render()}
-function qDisResp(ok){responder(ok?'dissertativa':'errei',ok?'certeza':'duvida')}
+function qDisResp(ok,conf){responder(ok?'dissertativa':'errei',ok?(conf||'certeza'):'duvida')}   // acertou: conf escolhida (como a objetiva); errou: grava como antes (duvida)
 function qDis(q,r,fb,leitura){
   const txt=q.resposta?`<div class="ponto md"><div class="kick">Resposta esperada</div>${md(q.resposta)}</div>`:`<p class="mut"><b>Resposta esperada:</b> não cadastrada.</p>`;
   if(leitura)return txt;
   if(!r&&!(sess.rv&&sess.rv[q.id]))return `<div class="row" style="margin-top:10px"><button class="b" onclick="qDisVer()">Ver resposta esperada (Enter)</button></div>`;
-  return txt+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true)">Acertei</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
+  return txt+(fb?'':`<div class="row" style="margin-top:10px"><button class="b" onclick="qDisResp(true,'certeza')">${keyLab('cert')} · Acertei — certeza</button><button class="b s" onclick="qDisResp(true,'duvida')">${keyLab('duv')} · Acertei — dúvida</button><button class="b s" onclick="qDisResp(true,'chute')">${keyLab('chu')} · Acertei — chute</button><button class="b s" onclick="qDisResp(false)">Errei</button></div>${r?`<p class="mut">Marcado: ${r.ok?'acertei':'errei'}. Para trocar, toque no outro botão.</p>`:''}`);
 }
 if(typeof editar==='function')editar=(f=>function(){const q=cur();if(!ehDis(q))return f.apply(this,arguments);if(!sess.resp[q.id])return;anula(q.id);syncEst();persist();render();toast('Resposta desfeita. Marque Acertei ou Errei.')})(editar);
