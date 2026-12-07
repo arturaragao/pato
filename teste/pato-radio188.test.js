@@ -110,12 +110,13 @@ test('7: envio pendurado nao prende a fila — vigia devolve false, a alteracao 
 
 // ---- Pato: arvore de Flashcards usa o mesmo arvNos (selecao da grande area, parcial, busca) ----
 test('3/4: Flashcards — arvore compartilhada: area marcada = todas as folhas; parcial; chips; busca', () => {
-  const c = { esc: s => String(s ?? '').replaceAll('"', '&quot;'), norm: s => String(s).toLowerCase(), ek: s => JSON.stringify(s), stp() {}, render() {}, fcSelTemas: new Set(), fcArvAberto: new Set(['neuro|']), fcNos: [], fcArvQ: '' };
+  const c = { esc: s => String(s ?? '').replaceAll('"', '&quot;'), norm: s => String(s).toLowerCase(), ek: s => JSON.stringify(s), stp() {}, render() {}, fcSelTemas: new Set(), fcArvAberto: new Set(['neuro|']), fcNos: [], fcArvQ: '', fcAtivos: () => [], fcFiltroOk: () => true };
   c.arvNos = null;
-  vm.runInNewContext([fn('arvNos'), fs.readFileSync(path.join(raiz, 'build/pato-paineis.js'), 'utf8').replace(/\r\n/g, '\n'), 'let fcNoMapa=new Map(),fcNoRaiz=[]', 'const fcNoEst=' + app.match(/const fcNoEst=([^\n]*)\n/)[1], fn('fcArvoreHtml'), fn('fcArvSelBar'), fn('fcNoSelK'), fn('fcNoSel'), 'ctx.f={fcArvoreHtml,fcArvSelBar,fcNoSel}'].join('\n'), Object.assign(c, { ctx: c }));
+  vm.runInNewContext([fn('arvNos'), fs.readFileSync(path.join(raiz, 'build/cascata.js'), 'utf8').replace(/\r\n/g, '\n'), fs.readFileSync(path.join(raiz, 'build/pato-paineis.js'), 'utf8').replace(/\r\n/g, '\n'), 'let fcNoMapa=new Map(),fcNoRaiz=[]', 'const fcNoEst=' + app.match(/const fcNoEst=([^\n]*)\n/)[1], fn('fcArvoreHtml'), fn('fcArvSelBar'), fn('fcNoSelK'), fn('fcNoSel'), 'ctx.f={fcArvoreHtml,fcArvSelBar,fcNoSel,casSt}'].join('\n'), Object.assign(c, { ctx: c }));
+  c.f.casSt.id = 'fc_neuro_';   // 1.6.0: painel flutuante da área aberto (cartão com .ab)
   const arv = { areas: [{ k: 'neuro|', label: 'Neuro', n: 3, venc: 1, novo: 0, folhas: ['neuro|v|a', 'neuro|v|b'], filhos: [{ k: 'neuro|v|', label: 'Vasc', n: 3, venc: 1, novo: 0, folhas: ['neuro|v|a', 'neuro|v|b'], filhos: [] }] }], sem: null };
   let h = c.f.fcArvoreHtml(arv);
-  assert.match(h, /<div class="pn pc\d ab"[^>]*data-k="neuro\|"[\s\S]*<span class="ck "[\s\S]*<b>3<\/b> cartões[\s\S]*1 venc\./, 'painel da grande área com círculo, contagem e vencidos');
+  assert.match(h, /<div class="pn pc\d ab"[^>]*data-k="neuro\|"[\s\S]*<span class="pn-ct">3<\/span>[\s\S]*<span class="ck "[\s\S]*Temas de Neuro[\s\S]*Vasc/, 'cartão compacto da grande área com círculo e contagem + painel flutuante com os temas');
   c.fcSelTemas.add('neuro|v|a');
   assert.match(c.f.fcArvoreHtml(arv), /<span class="ck part"[^>]*aria-checked="mixed"/);
   assert.equal(c.f.fcArvSelBar(), '', 'so parte marcada: sem chip de no inteiro');

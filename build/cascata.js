@@ -1,7 +1,7 @@
 // Pato 1.5.0 (porte do Radio 1.89.0): seletor em cascata "Selecionar temas" (Questões e Flashcards usam o mesmo componente).
 // Colunas à direita no mouse (passar o mouse abre; clique marca e não fecha); no toque, 1º toque abre o nível e 2º marca; ≤600px vira painel que desliza.
 // A seleção continua sendo a da árvore (ptEs.sel / fcSelTemas): cada aba entrega a sua cfg (ver pato-paineis.js): o componente só desenha e chama cfg.toggle.
-const CAS={},casSt={id:null,path:[],foco:null,toque:false};let casT=null;
+const CAS={},casSt={id:null,path:[],foco:null,toque:false};let casT=null,casTl=null;
 // ---- lógica pura (testada em teste/cascata.test.js) ----
 function casMapa(cfg){
   if(cfg._m)return cfg._m;
@@ -26,10 +26,12 @@ function casLinha(cfg,n,nivel,abertoK,focoK,pai){
 function casMenu(id){
   const cfg=CAS[id],cols=casCols(cfg,casSt.path),cur=cols.length-1,m=casMapa(cfg);
   const colH=c=>`<div class="cas-col ${c.nivel===cur?'cur':''}" role="menu" data-n="${c.nivel}">${c.nivel?`<button type="button" class="cas-volta" onclick="casVolta()">‹ Voltar <span>${esc(cfg.nm(m[c.pai].n,c.nivel-1))}</span></button>${casLinha(cfg,m[c.pai].n,c.nivel-1,casSt.path[c.nivel-1],casSt.foco,true)}`:''}${c.nos.map(n=>casLinha(cfg,n,c.nivel,casSt.path[c.nivel],casSt.foco)).join('')}</div>`;
-  return `<div class="cas-fundo" onclick="casFecha()"></div><div class="cas-menu" role="dialog" aria-label="Selecionar temas"><div class="cas-cols">${cols.map(colH).join('')}</div><div class="cas-rod"><span class="cas-res" aria-live="polite">${esc(cfg.resumo())}</span><button type="button" class="b" onclick="casFecha()">Pronto</button></div></div>`}
+  return `<div class="cas-fundo" onclick="casFecha()"></div><div class="cas-menu" role="dialog" aria-label="${esc(cfg.rot||'Selecionar temas')}"><div class="cas-cols">${cols.map(colH).join('')}</div><div class="cas-rod"><span class="cas-res" aria-live="polite">${esc(cfg.resumo())}</span><button type="button" class="b" onclick="casFecha()">Pronto</button></div></div>`}
 function casHtml(id,cfg){
   CAS[id]=cfg;const ab=casSt.id===id,nT=cfg.sel().length;
   return `<div class="cas" id="cas_${id}"><button type="button" class="b s cas-btn" aria-haspopup="menu" aria-expanded="${ab}" onclick="casAbreFecha('${id}')">Selecionar temas${nT?` · ${nT}`:''} <span aria-hidden="true">▾</span></button>${ab?casMenu(id):''}</div>`}
+// 1.6.0: painel flutuante ao lado do cartão da área (sem botão próprio: abre por casAbreFecha(id) a partir do cartão; cfg.fl = some quando o mouse sai do cartão+painel)
+function casPainel(id,cfg){CAS[id]=cfg;return `<div class="cas cas-fl" id="cas_${id}">${casSt.id===id?casMenu(id):''}</div>`}
 // ---- interação (DOM) ----
 const casEl=()=>casSt.id&&document.getElementById('cas_'+casSt.id);
 // trocou de aba com o menu aberto: o elemento sumiu, então o estado volta a fechado
@@ -39,8 +41,9 @@ function casRestaura(sc){const e=casEl();if(!e)return;sc.forEach(([n,t])=>{const
 // menu que não cabe à direita desloca-se para a esquerda (colunas com rolagem própria seguem pelo max-height)
 function casAjusta(){
   const e=casEl(),m=e&&e.querySelector('.cas-menu');if(!m)return;
-  m.style.transform='';if(window.innerWidth<=600)return;
+  m.style.transform='';m.style.left='';m.style.right='';if(window.innerWidth<=600)return;
   const r=m.getBoundingClientRect(),lim=window.innerWidth-8;
+  if(r.right>lim&&e.classList.contains('cas-fl')){m.style.left='auto';m.style.right='calc(100% + 6px)';return}   // painel da área não cabe à direita do cartão: abre à esquerda dele
   if(r.right>lim)m.style.transform=`translateX(${Math.max(lim-r.right,8-r.left)}px)`}
 function casFoca(){const e=casEl();if(!e)return;const r=[...e.querySelectorAll('.cas-row:not(.cas-pai)')].find(x=>x.dataset.k===casSt.foco);if(r)r.focus({preventScroll:true})}
 // repinta só o menu (passar o mouse não refaz a página inteira)
@@ -79,7 +82,13 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function'&
   document.addEventListener('click',e=>{
     if(!casAtivo())return;const L=casLinhaDe(e.target);
     if(L){casClique(L);return}
-    if(!e.target.closest('.cas'))casFecha()},true);   // captura: decide antes de qualquer onclick refazer o DOM do alvo
+    if(!e.target.closest('.cas,.pn-w'))casFecha()},true);   // clicar no cartão da área deixa o próprio cartão alternar o painel
+  // mouse: o painel da área fecha quando o ponteiro sai do conjunto cartão+painel (no toque, só tocando fora)
+  const casFl=()=>{const c=casSt.id&&CAS[casSt.id];return c&&c.fl?casEl():null};
+  document.addEventListener('mouseover',e=>{if(!casFl()||!e.target.closest)return;if(e.target.closest('.pn-w'))clearTimeout(casTl)});
+  document.addEventListener('mouseout',e=>{
+    if(casSt.toque)return;const el=casFl(),w=el&&el.closest('.pn-w');if(!w||!w.contains(e.target)||(e.relatedTarget&&w.contains(e.relatedTarget)))return;
+    clearTimeout(casTl);casTl=setTimeout(()=>{const x=casFl(),ww=x&&x.closest('.pn-w');if(ww&&!ww.matches(':hover'))casFecha()},220)});   // captura: decide antes de qualquer onclick refazer o DOM do alvo
   document.addEventListener('keydown',casTecla,true);
   window.addEventListener('resize',()=>casAjusta());
 }

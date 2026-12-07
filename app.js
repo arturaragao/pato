@@ -1,4 +1,4 @@
-// Banco CBR app 1.5.5 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Banco CBR app 1.6.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -7876,7 +7876,7 @@ function vQuiz(){
   const last=sess.i>=sess.ids.length-1;
   return `${sess.sim?`<div class="timer"><span id="tm"></span></div>`:''}
   <div class="qlay"><div style="min-width:0"><div class="card"><div class="row mut"><span>Questão ${sess.i+1}/${sess.ids.length}</span>${ptCabQ(q,fb)}${fb?qDificuldade(q):''}${fb?prProvaBloco(q):''}</div>${fb?prAvisoBloco(q):''}
-  ${fb?`${q.tags.length||q.cl?.length?`<div class="mut" style="font-size:.82rem;margin-top:10px">Classificação do banco/Codex: ${esc([AREA_BY[q._a].nome,...(q.cl||[])].join(' › '))}</div>${q.tags.length?`<div class="tagstop">${tgHtml('q')}</div>`:''}`:''}`:''}
+  ${fb?`${q.tags.length||q.cl?.length?`<div class="mut" style="font-size:.82rem;margin-top:10px">Classificação do banco/Codex: ${esc([AREA_BY[q._a].nome,...(q.cl||[])].join(' › '))}</div>${q.tags.length?`<div class="tagstop">${tgHtml('q')}</div>`:''}`:''}${typeof ptClChips==='function'?ptClChips(q):''}`:''}
   ${qEnunciado(q,imgs)}${alts}
   ${precisaConf()?`<div class="conf"><p class="mut">Quão seguro você está de ${sel})?</p><button class="b" onclick="responder('${sel}','certeza')">${keyLab('cert')} · Certeza</button><button class="b s" onclick="responder('${sel}','duvida')">${keyLab('duv')} · Dúvida</button><button class="b s" onclick="responder('${sel}','chute')">${keyLab('chu')} · Chute</button></div>`:''}
   ${sess.sim&&r&&!precisaConf()?`<p class="mut">Resposta registrada (${r.conf}). Para trocar, escolha outra alternativa.</p>`:''}
@@ -8102,7 +8102,7 @@ function fcMetaMapa(){
   });
   fcQCards().forEach(k=>{
     if(!k||!k.id)return;
-    byId.set(k.id,{chave:k.chave||'',tema:k.tema||'',comImagem:!!(k.comImagem||(k.fi?.length)||(k.vi?.length)),incid:Number(k.incid)||0,q:k.q||null,fonte:k.fonte||'',baralho:'Questões do banco'});
+    byId.set(k.id,{chave:k.chave||'',ar:k.ar||'',cl:k.cl||null,tags:k.tags||null,tema:k.tema||'',comImagem:!!(k.comImagem||(k.fi?.length)||(k.vi?.length)),incid:Number(k.incid)||0,q:k.q||null,fonte:k.fonte||'',baralho:'Questões do banco'});
   });
   return _fcMetaCache={byId,byRes};
 }
@@ -8110,19 +8110,21 @@ function fcMeta(c){
   if(!c)return {chave:'',tema:'',comImagem:false,incid:0,q:null,fonte:'',baralho:''};
   const {byId,byRes}=fcMetaMapa(),m=byId.get(c.id);
   const resTag=!m&&c.tg?cTags(c).map(t=>byRes.get(norm(t))).find(Boolean):null;
-  const chave=c.chave||m?.chave||resTag?.chave||'';
+  const ar=c.ar||m?.ar||'',cl=c.cl||m?.cl||[];   // 1.6.0: área e [tema, subtema] vêm dos próprios cartões (ar/cl); chave só como reserva
+  const chave=ar?[ar,cl[0]||'',cl[1]||''].join('|').replace(/\|+$/,'|'):(c.chave||m?.chave||resTag?.chave||'');
   const tema=c.tema||m?.tema||resTag?.tema||'';
   const comImagem=!!(c.comImagem||m?.comImagem||(c.fi&&c.fi.length)||(c.vi&&c.vi.length));
   const incid=c.incid!=null?(Number(c.incid)||0):(m?.incid||0);
   return {chave,tema,comImagem,incid,q:c.q||m?.q||null,fonte:c.fonte||m?.fonte||'',baralho:m?.baralho||resTag?.baralho||''};
 }
 const fcTemImagem=c=>fcMeta(c).comImagem;
+const fcCap=s=>s?s[0].toUpperCase()+s.slice(1):s;   // só a 1ª letra (nomes vindos de chave em minúsculas: pancreas -> Pancreas)
 function fcChaveParts(chave){
   const p=String(chave||'').split('|').map(s=>s.trim());
   const og=x=>x&&typeof ptTagOrigem==='function'&&ptTagOrigem(x)?'':x;   // 1.4.0: origem/ano (SBP, TE 2012...) nunca são tema/subtema
-  const a=p[0]||'',t=og(p[1])||'',s=og(p[2])||'';
+  const a=fcCap(p[0]||''),t=fcCap(og(p[1])||''),s=fcCap(og(p[2])||'');
   if(!a&&!t&&!s)return null;
-  const aNome=(typeof AREA_BY!=='undefined'&&AREA_BY[a]?.nome)||a;
+  const aNome=(typeof AREA_BY!=='undefined'&&AREA_BY[p[0]||'']?.nome)||a;   // id minúsculo (ped, dens, cp) procurado antes de capitalizar
   return {a,t,s,aNome,areaK:a+'|',temaK:t?a+'|'+t+'|':'',fullK:s?a+'|'+t+'|'+s:(t?a+'|'+t+'|':a+'|')};
 }
 function fcChaveLabel(p){
@@ -8145,7 +8147,22 @@ function fcTemaOk(c,fil=fcTema){
   return norm(p.a)===norm(fp[0])&&norm(p.t)===norm(fp[1]||'')&&norm(p.s)===norm(fp[2]||'');
 }
 const fcImgOk=(c,img=fcImg)=>img==='com'?fcTemImagem(c):img==='sem'?!fcTemImagem(c):true;
-const fcFiltroOk=c=>cTagOk(c)&&fcTemaOk(c)&&fcSelOk(c)&&fcImgOk(c);
+// 1.6.0: filtros Prova/Ano (tags do cartão ou da questão de origem); os selects só aparecem se algum cartão tiver
+let fcF={prova:'',ano:''};
+function fcProvaAno(c){
+  const m=fcMeta(c),qq=m.q&&typeof QID!=='undefined'?QID[m.q]:null,tg=[...cTags(c),...(m.tags||[]),...(qq?qq.tags||[]:[])];
+  return typeof ptProvasDeTags==='function'?{provas:ptProvasDeTags(tg,qq&&qq.tipo,m.fonte==='Pathology Outlines'?m.fonte:''),ano:ptAnoDeTags(tg,qq&&qq.ano)}:{provas:[],ano:''};
+}
+const fcPaOk=c=>{if(!fcF.prova&&!fcF.ano)return true;const x=fcProvaAno(c);return (!fcF.prova||x.provas.includes(fcF.prova))&&(!fcF.ano||x.ano===fcF.ano)};
+const fcFiltroOk=c=>cTagOk(c)&&fcTemaOk(c)&&fcSelOk(c)&&fcImgOk(c)&&fcPaOk(c);
+function fcPaSet(c,v){fcF[c]=v||'';render()}
+function fcPaHtml(){
+  if(typeof ptProvaAnoOpcoes!=='function')return '';
+  const o=ptProvaAnoOpcoes(cards.filter(x=>!x.x).map(fcProvaAno));
+  if(!o.provas.length&&!o.anos.length)return '';
+  const sel=(rot,c,ops,todas)=>`<label>${rot} <select onchange="fcPaSet('${c}',this.value)"><option value="">${todas}</option>${ops.map(v=>`<option value="${esc(v)}"${fcF[c]===v?' selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+  return `<div class="row">${sel('Prova','prova',o.provas,'Todas')}${sel('Ano','ano',o.anos,'Todos')}</div>`;
+}
 function fcTemaSet(v){fcTema=v||'';render()}
 function fcImgSet(v){fcImg=v||'todos';render()}
 
@@ -9028,7 +9045,7 @@ function fcArvoreHtml(arv){
     tglJs:(i,leaf)=>leaf?`fcNoSel(${i})`:`fcNoAbre(${i})`,selJs:i=>`fcNoSel(${i})`,est:k=>fcNoEst(fcNoMapa.get(k))};
   // 1.5.0: grandes áreas em painéis pastel (pn-paineis.js); clicar abre a árvore de temas da área
   const html=pnHtml({areas:fcNoRaiz,qn:opt.qn,kids:opt.kids,nm:opt.nm,key:opt.key,ct:o=>o.n,un:['cartão','cartões'],
-    prog:o=>o.venc||o.novo?[o.venc?`${o.venc} venc.`:'',o.novo?`${o.novo} ${o.novo===1?'novo':'novos'}`:''].filter(Boolean).join(' · '):'em dia',
+    cas:{pre:'fc',base:fcCasCfg()},
     est:opt.est,aberto:o=>fcArvAberto.has(o.k),idx,tgl:i=>`fcNoAbre(${i})`,sel:i=>`fcNoSel(${i})`,arvore:o=>arvNos([o],opt)});
   return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum tema encontrado.</p>'}</div>`;
 }
@@ -9050,7 +9067,7 @@ function vFc(){
   const filtrados=todos.filter(fcFiltroOk);
   const lista=filtrados.filter(x=>!q||norm(fcTxt(x.f)+' '+fcTxt(x.v)+' '+(x.tg||'')+' '+fcMeta(x).tema).includes(q)).slice(0,60);
   const TG={};todos.forEach(x=>cTags(x).forEach(t=>{const k=norm(t);(TG[k]??={t,n:0}).n++}));
-  const nSel=fcAtivos().filter(fcFiltroOk).length,temFiltro=!!(fcTags.size||fcTema||fcSelTemas.size||fcImg!=='todos');
+  const nSel=fcAtivos().filter(fcFiltroOk).length,temFiltro=!!(fcTags.size||fcTema||fcSelTemas.size||fcImg!=='todos'||fcF.prova||fcF.ano);
   const now=Date.now(),hFeitos=fcHojeEstado().feitos.length,hExtra=hFeitos>=FC_HOJE_META,hFila=fcHojeFila(FC_BLOCO_TAM,hExtra),hRest=hFila.length;
   const hBlocos=fcHojeBlocosDia(),hAberto=hBlocos.find(b=>!b.fim),hConc=hBlocos.filter(b=>b.fim).length;
   const hProxNum=hBlocos.length+1,hAbertoFeitas=hAberto?hAberto.ids.filter(id=>hAberto.resp?.[id]).length:0;
@@ -9069,7 +9086,8 @@ function vFc(){
       <button type="button" class="${fcImg==='todos'?'on':''}" onclick="fcImgSet('todos')">Todos (${nTodos})</button>
       <button type="button" class="${fcImg==='com'?'on':''}" onclick="fcImgSet('com')">Com imagem (${nCom})</button>
       <button type="button" class="${fcImg==='sem'?'on':''}" onclick="fcImgSet('sem')">Sem imagem (${nSem})</button>
-    </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';render()">Limpar filtros</button>`:''}</div>
+    </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';fcF.prova='';fcF.ano='';render()">Limpar filtros</button>`:''}</div>
+  ${fcPaHtml()}
   <div class="row fc-arv-bus"><input id="fc_arvq" type="search" placeholder="Buscar tema (ex.: rim, BI-RADS, endometriose)" aria-label="Buscar tema" value="${esc(fcArvQ)}" onchange="fcArvQ=this.value;render()"></div>
   ${(()=>{const h=fcArvoreHtml(arv);return `<div class="pn-barra">${casHtml('fc',fcCasCfg())}</div>`+fcArvSelBar()+h})()}
   <p class="mut fc-arv-res">${nSel} cartões ${temFiltro?`no filtro (de ${c.tot})`:'ativos'} · ${cfg.fcNovosPrimeiro?'novos primeiro (sem limite diário)':`${cfg.fcNovos} novos e ${cfg.fcMax} revisões por dia`}</p>
@@ -10338,7 +10356,7 @@ if (typeof document !== 'undefined') {
 // (se existir) ou das tags que não são de metadados. Questões sem área ficam em "Sem área" (nada some). Só conta questão com gabarito.
 // 1.4.0: origem e ano da prova (SBP 2012...) NÃO são tema: saem da árvore (isMeta) e viram o filtro "Origem" (fonte + anos, chips).
 // A árvore usa o mesmo HTML/CSS do Radio (arvNos: .arv/.trw/.ck).
-let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',etapa:'',dif:'',status:'todas',ordem:'misto'},outros:new Set(),orig:{f:new Set(),a:new Set()},origL:{f:[],a:[]},q:''};
+let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',prova:'',status:'todas',ordem:'misto'},outros:new Set(),orig:{f:new Set(),a:new Set()},origL:{f:[],a:[]},q:''};
 // tags que só dizem de onde a questão veio (fonte, ano/prova, tipo de prova): nunca viram tema/subtema
 function ptTagOrigem(t){
   const n=String(typeof norm==='function'?norm(t):t||'').trim().toLowerCase();
@@ -10359,6 +10377,36 @@ function ptOrigemDe(q){
 const ptOrigemTxt=q=>{const o=ptOrigemDe(q);return [o.fonte,o.ano].filter(Boolean).join(' ')};
 // cabeçalho do quiz: "· SBP 2012" (sem origem conhecida, nada)
 const ptCabQ=(q,fb)=>{const t=tituloQ(q,fb);return t?`<span class="mut">·</span><b class="qtitle">${t}</b>`:''};
+// 1.6.0: Prova (tipo de prova) e Ano (TE xxxx) derivados das tags; usados nos filtros de Questões e Flashcards
+const PT_PROVAS=['Teórica','Microscopia','Macroscopia e necropsia','Dissertativa','Pathology Outlines'];
+function ptProvasDeTags(tags,tipo,fonte){
+  const n=(Array.isArray(tags)?tags:[]).map(t=>String(typeof norm==='function'?norm(t):t||'').trim().toLowerCase()),r=[];
+  if(n.includes('prova teorica'))r.push('Teórica');
+  if(n.includes('microscopia'))r.push('Microscopia');
+  if(n.includes('macroscopia e necropsia')||n.includes('macroscopia'))r.push('Macroscopia e necropsia');
+  if(tipo==='dissertativa'||n.includes('dissertativa'))r.push('Dissertativa');
+  if(fonte==='Pathology Outlines'||n.includes('pathology outlines'))r.push('Pathology Outlines');
+  return r;
+}
+const ptProvasDe=q=>ptProvasDeTags(q&&q.tags,q&&q.tipo,ptOrigemDe(q).fonte);
+// ano como aparece na tag ("TE 2019"); sem tag de ano usa o campo ano
+function ptAnoDeTags(tags,ano){
+  const t=(Array.isArray(tags)?tags:[]).map(x=>String(x).trim().replace(/\s+/g,' ')).find(x=>/^[A-Za-z]{1,3} ?(19|20)\d\d$/.test(x));
+  if(t)return t.replace(/^([A-Za-z]+) ?(\d{4})$/,(m,a,y)=>a.toUpperCase()+' '+y);
+  return ano!=null&&/^(19|20)\d\d$/.test(String(ano).trim())?String(ano).trim():'';
+}
+const ptAnoDe=q=>ptAnoDeTags(q&&q.tags,q&&q.ano);
+const ptAnoNum=a=>+(String(a).match(/\d{4}/)||[0])[0];
+// opções dos selects Prova/Ano a partir de [{provas,ano}] (só o que existe nos dados; ano do mais recente ao mais antigo)
+function ptProvaAnoOpcoes(itens){
+  const P=new Set(),A=new Set();itens.forEach(i=>{i.provas.forEach(p=>P.add(p));if(i.ano)A.add(i.ano)});
+  return {provas:PT_PROVAS.filter(p=>P.has(p)),anos:[...A].sort((a,b)=>ptAnoNum(b)-ptAnoNum(a)||String(b).localeCompare(String(a)))};
+}
+// 1.6.0: chips Área › Tema › Subtema (ar, cl[0], cl[1]) em bloco próprio, no mesmo estilo das tags da questão (depois de responder)
+function ptClChips(q){
+  const L=[q&&q.ar,...((q&&Array.isArray(q.cl)?q.cl:[]).slice(0,2))].map(x=>String(x??'').trim()).filter(Boolean);
+  return L.length?`<div class="tagstop pt-clchips" aria-label="Área, tema e subtema">${L.map(t=>`<span class="tag">${esc(t)}</span>`).join('<span class="mut" aria-hidden="true"> › </span>')}</div>`:'';
+}
 function ptEsCaminho(q){
   const area=(q.ar&&String(q.ar).trim())||'Sem área',ar0=norm(area);
   const base=Array.isArray(q.cl)&&q.cl.length?q.cl:(q.tags||[]).filter(t=>t&&!isMeta(t));
@@ -10389,12 +10437,11 @@ function ptOrigemOk(q,orig=ptEs.orig){
   const o=ptOrigemDe(q);
   return (!orig.f.size||orig.f.has(o.fonte))&&(!orig.a.size||orig.a.has(o.ano));
 }
-// filtros Área/Etapa/Dificuldade/Status (mesma regra do Estudar do Radio); a área é o campo "ar" do Pato
+// filtros Área/Prova/Ano/Status (1.6.0: Etapa e Dificuldade saíram); a área é o campo "ar" do Pato
 function ptEsOk(q,ult,now){
   const f=ptEs.f,u=ult[q.id];
   if(f.area&&ptEsCaminho(q)[0]!==f.area)return false;
-  if(f.etapa&&etapaDe(q)!==f.etapa)return false;
-  if(f.dif&&q._d!==f.dif)return false;
+  if(f.prova&&!ptProvasDe(q).includes(f.prova))return false;
   if(!ptOrigemOk(q))return false;
   if(f.status==='novas')return !u;
   if(f.status==='erradas')return !!u&&!u.ok;
@@ -10420,7 +10467,7 @@ function ptEsArvoreHtml(arv){
     tglJs:(i,leaf)=>leaf?`ptEsSel(${i})`:`ptEsAbre(${i})`,selJs:i=>`ptEsSel(${i})`,est};
   // 1.5.0: grandes áreas em painéis pastel (pato-paineis.js); clicar abre a árvore de temas da área
   const html=pnHtml({areas:arv.areas,qn:opt.qn,kids:opt.kids,nm:opt.nm,key:opt.key,ct:o=>o.n,un:['questão','questões'],
-    prog:o=>o.resp?`acerto ${Math.round(o.ok/o.resp*100)}%`:'sem respostas',
+    cas:{pre:'est',base:ptEsCasCfg()},
     est,aberto:o=>ptEs.abertos.has(o.k),idx,tgl:i=>`ptEsAbre(${i})`,sel:i=>`ptEsSel(${i})`,arvore:o=>arvNos([o],opt)});
   return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas das questões">${html||'<p class="mut">Nada neste filtro.</p>'}</div>`;
 }
@@ -10467,9 +10514,9 @@ function vEstudarPt(){
   const gestao=typeof vQuestoes==='function'?vQuestoes():'';
   if(!todas.length)return `${banner}${gestao}`;
   const areas=[...new Set(todas.map(q=>ptEsCaminho(q)[0]))].sort((a,b)=>String(a).localeCompare(String(b),'pt'));
+  const pa=ptProvaAnoOpcoes(todas.map(q=>({provas:ptProvasDe(q),ano:ptAnoDe(q)})));
   const filtros=[
-    ptEsSelect('Etapa','etapa',[['','Todas'],['teórica','teórica'],['prática','prática']]),
-    ptEsSelect('Dificuldade','dif',[['','Todas'],...Object.entries(DIF).map(([k,v])=>[k,v.nome])]),
+    ptEsSelect('Prova','prova',[['','Todas'],...pa.provas.map(p=>[p,p])]),
     ptEsSelect('Status','status',[['todas','Todas'],['novas','Não vistas'],['erradas','Que errei'],['duvida','Dúvida/chute'],['vencidas','Revisão vencida']]),
     `<label>Nº <input type="number" min="1" max="200" value="${ptEs.n}" style="width:72px" onchange="ptEs.n=+this.value"></label>`,
     ptEsSelect('Ordem','ordem',[['misto','Misturar (recomendado)'],['bloco','Em bloco']])
@@ -10537,7 +10584,7 @@ function vFoco(){
 // Pato 1.5.0 (porte do Radio 1.89.0): seletor em cascata "Selecionar temas" (Questões e Flashcards usam o mesmo componente).
 // Colunas à direita no mouse (passar o mouse abre; clique marca e não fecha); no toque, 1º toque abre o nível e 2º marca; ≤600px vira painel que desliza.
 // A seleção continua sendo a da árvore (ptEs.sel / fcSelTemas): cada aba entrega a sua cfg (ver pato-paineis.js): o componente só desenha e chama cfg.toggle.
-const CAS={},casSt={id:null,path:[],foco:null,toque:false};let casT=null;
+const CAS={},casSt={id:null,path:[],foco:null,toque:false};let casT=null,casTl=null;
 // ---- lógica pura (testada em teste/cascata.test.js) ----
 function casMapa(cfg){
   if(cfg._m)return cfg._m;
@@ -10562,10 +10609,12 @@ function casLinha(cfg,n,nivel,abertoK,focoK,pai){
 function casMenu(id){
   const cfg=CAS[id],cols=casCols(cfg,casSt.path),cur=cols.length-1,m=casMapa(cfg);
   const colH=c=>`<div class="cas-col ${c.nivel===cur?'cur':''}" role="menu" data-n="${c.nivel}">${c.nivel?`<button type="button" class="cas-volta" onclick="casVolta()">‹ Voltar <span>${esc(cfg.nm(m[c.pai].n,c.nivel-1))}</span></button>${casLinha(cfg,m[c.pai].n,c.nivel-1,casSt.path[c.nivel-1],casSt.foco,true)}`:''}${c.nos.map(n=>casLinha(cfg,n,c.nivel,casSt.path[c.nivel],casSt.foco)).join('')}</div>`;
-  return `<div class="cas-fundo" onclick="casFecha()"></div><div class="cas-menu" role="dialog" aria-label="Selecionar temas"><div class="cas-cols">${cols.map(colH).join('')}</div><div class="cas-rod"><span class="cas-res" aria-live="polite">${esc(cfg.resumo())}</span><button type="button" class="b" onclick="casFecha()">Pronto</button></div></div>`}
+  return `<div class="cas-fundo" onclick="casFecha()"></div><div class="cas-menu" role="dialog" aria-label="${esc(cfg.rot||'Selecionar temas')}"><div class="cas-cols">${cols.map(colH).join('')}</div><div class="cas-rod"><span class="cas-res" aria-live="polite">${esc(cfg.resumo())}</span><button type="button" class="b" onclick="casFecha()">Pronto</button></div></div>`}
 function casHtml(id,cfg){
   CAS[id]=cfg;const ab=casSt.id===id,nT=cfg.sel().length;
   return `<div class="cas" id="cas_${id}"><button type="button" class="b s cas-btn" aria-haspopup="menu" aria-expanded="${ab}" onclick="casAbreFecha('${id}')">Selecionar temas${nT?` · ${nT}`:''} <span aria-hidden="true">▾</span></button>${ab?casMenu(id):''}</div>`}
+// 1.6.0: painel flutuante ao lado do cartão da área (sem botão próprio: abre por casAbreFecha(id) a partir do cartão; cfg.fl = some quando o mouse sai do cartão+painel)
+function casPainel(id,cfg){CAS[id]=cfg;return `<div class="cas cas-fl" id="cas_${id}">${casSt.id===id?casMenu(id):''}</div>`}
 // ---- interação (DOM) ----
 const casEl=()=>casSt.id&&document.getElementById('cas_'+casSt.id);
 // trocou de aba com o menu aberto: o elemento sumiu, então o estado volta a fechado
@@ -10575,8 +10624,9 @@ function casRestaura(sc){const e=casEl();if(!e)return;sc.forEach(([n,t])=>{const
 // menu que não cabe à direita desloca-se para a esquerda (colunas com rolagem própria seguem pelo max-height)
 function casAjusta(){
   const e=casEl(),m=e&&e.querySelector('.cas-menu');if(!m)return;
-  m.style.transform='';if(window.innerWidth<=600)return;
+  m.style.transform='';m.style.left='';m.style.right='';if(window.innerWidth<=600)return;
   const r=m.getBoundingClientRect(),lim=window.innerWidth-8;
+  if(r.right>lim&&e.classList.contains('cas-fl')){m.style.left='auto';m.style.right='calc(100% + 6px)';return}   // painel da área não cabe à direita do cartão: abre à esquerda dele
   if(r.right>lim)m.style.transform=`translateX(${Math.max(lim-r.right,8-r.left)}px)`}
 function casFoca(){const e=casEl();if(!e)return;const r=[...e.querySelectorAll('.cas-row:not(.cas-pai)')].find(x=>x.dataset.k===casSt.foco);if(r)r.focus({preventScroll:true})}
 // repinta só o menu (passar o mouse não refaz a página inteira)
@@ -10615,13 +10665,19 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function'&
   document.addEventListener('click',e=>{
     if(!casAtivo())return;const L=casLinhaDe(e.target);
     if(L){casClique(L);return}
-    if(!e.target.closest('.cas'))casFecha()},true);   // captura: decide antes de qualquer onclick refazer o DOM do alvo
+    if(!e.target.closest('.cas,.pn-w'))casFecha()},true);   // clicar no cartão da área deixa o próprio cartão alternar o painel
+  // mouse: o painel da área fecha quando o ponteiro sai do conjunto cartão+painel (no toque, só tocando fora)
+  const casFl=()=>{const c=casSt.id&&CAS[casSt.id];return c&&c.fl?casEl():null};
+  document.addEventListener('mouseover',e=>{if(!casFl()||!e.target.closest)return;if(e.target.closest('.pn-w'))clearTimeout(casTl)});
+  document.addEventListener('mouseout',e=>{
+    if(casSt.toque)return;const el=casFl(),w=el&&el.closest('.pn-w');if(!w||!w.contains(e.target)||(e.relatedTarget&&w.contains(e.relatedTarget)))return;
+    clearTimeout(casTl);casTl=setTimeout(()=>{const x=casFl(),ww=x&&x.closest('.pn-w');if(ww&&!ww.matches(':hover'))casFecha()},220)});   // captura: decide antes de qualquer onclick refazer o DOM do alvo
   document.addEventListener('keydown',casTecla,true);
   window.addEventListener('resize',()=>casAjusta());
 }
 
 
-// ===== Pato 1.5.0: painéis pastel das grandes áreas (Questões e Flashcards) + configuração do seletor em cascata =====
+// ===== Pato 1.6.0 (cartões compactos + painel flutuante); 1.5.0: painéis pastel das grandes áreas (Questões e Flashcards) + configuração do seletor em cascata =====
 // Cada grande área vira um cartãozinho (cor pastel estável pelo nome, contagem, progresso e círculo de seleção); clicar abre os temas daquela área
 // (a mesma árvore arvNos, sem a faixa roxa da área). Substitui as barras escuras das grandes áreas. O seletor "Selecionar temas" (build/cascata.js) usa a mesma seleção.
 const PN_CORES=10;
@@ -10629,25 +10685,30 @@ const pnNorm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCas
 // cor estável (semente escolhida para separar as áreas mais comuns): depende só do nome da área (sem acento/caixa), nunca da posição nem das outras áreas
 function pnCor(nome){let h=1;for(const ch of pnNorm(nome))h=((h*33)^ch.codePointAt(0))>>>0;return h%PN_CORES}
 const pnUni=(n,u)=>n===1?u[0]:u[1];
-// c: {k,nome,ct,un:[sing,plur],prog(html),est,aberto,folha,tgl(js),sel(js)}
+// c: {k,nome,ct,un:[sing,plur],est,aberto,folha,tgl(js),sel(js)}
+// 1.6.0: cartão compacto de uma linha (nome + contagem discreta + seta + círculo), sem a linha de acerto
 function pnCartao(c){
   const on=c.est==='on',cls=`pn pc${pnCor(c.nome)}${c.aberto?' ab':''}${on?' on':''}${c.folha?' lf':''}`;
-  return `<div class="${cls}" role="button" tabindex="0" data-k="${esc(c.k)}" ${c.folha?'':`aria-expanded="${c.aberto?'true':'false'}" `}onclick="${c.tgl}" onkeydown="if((event.key==='Enter'||event.key===' ')&&event.target===this){event.preventDefault();this.click()}">`+
-    `<span class="pn-topo"><span class="pn-nm">${esc(c.nome)}</span><span class="ck ${c.est}" role="checkbox" aria-checked="${on?'true':c.est==='part'?'mixed':'false'}" aria-label="Marcar ${esc(c.nome)}" title="Marcar a área inteira" onclick="stp(event);${c.sel}"></span></span>`+
-    `<span class="pn-ct"><b>${c.ct}</b> ${pnUni(c.ct,c.un)}</span><span class="pn-pg">${c.prog}</span>${c.folha?'':'<i class="pn-seta" aria-hidden="true">▸</i>'}</div>`;
+  return `<div class="${cls}" role="button" tabindex="0" data-k="${esc(c.k)}" title="${c.ct} ${pnUni(c.ct,c.un)}" ${c.folha?'':`aria-expanded="${c.aberto?'true':'false'}" `}onclick="${c.tgl}" onkeydown="if((event.key==='Enter'||event.key===' ')&&event.target===this){event.preventDefault();this.click()}">`+
+    `<span class="pn-nm">${esc(c.nome)}</span><span class="pn-ct">${c.ct}</span>${c.folha?'':'<i class="pn-seta" aria-hidden="true">▸</i>'}`+
+    `<span class="ck ${c.est}" role="checkbox" aria-checked="${on?'true':c.est==='part'?'mixed':'false'}" aria-label="Marcar ${esc(c.nome)}" title="Marcar a área inteira" onclick="stp(event);${c.sel}"></span></div>`;
 }
-// o: {areas, qn, kids(n), nm(n), key(n), ct(n), un, prog(n), est(k), aberto(n), idx(n)->int, tgl(i), sel(i), arvore(n)->html}
-// com busca (qn) só ficam as áreas que casam e todas abrem; sem resultado devolve ''
+// painel flutuante de uma área (temas e, dentro de cada tema, subtemas): é o mesmo componente do "Selecionar temas" (cascata.js) com os temas da área como raiz
+const pnId=(pre,k)=>pre+'_'+String(k).replace(/[^A-Za-z0-9]/g,'_');
+const pnAreaCfg=(base,n,rot)=>({...base,raiz:base.kids(n),_m:null,fl:true,rot});
+// o: {areas, qn, kids(n), nm(n), key(n), ct(n), un, est(k), aberto(n), idx(n)->int, tgl(i), sel(i), arvore(n)->html, cas?:{pre,base}}
+// com cas: a seta/cartão abre o painel flutuante (casAbreFecha) em vez da seção inline; com busca (qn) só ficam as áreas que casam e todas abrem inline; sem resultado devolve ''
 function pnHtml(o){
   const hit=n=>pnNorm(o.nm(n)).includes(o.qn)||o.kids(n).some(hit);
   const lista=o.qn?o.areas.filter(hit):o.areas;
   if(!lista.length)return '';
-  const cartoes=lista.map(n=>{const folha=!o.kids(n).length,i=o.idx(n);
-    return pnCartao({k:o.key(n),nome:o.nm(n),ct:o.ct(n),un:o.un,prog:o.prog(n),est:o.est(o.key(n)),aberto:!folha&&(!!o.qn||o.aberto(n)),folha,tgl:folha?o.sel(i):o.tgl(i),sel:o.sel(i)})});
-  const abertas=lista.filter(n=>o.kids(n).length&&(o.qn||o.aberto(n))).map(n=>`<section class="pn-aberta pc${pnCor(o.nm(n))}" aria-label="Temas de ${esc(o.nm(n))}"><h4>Temas de ${esc(o.nm(n))}</h4>${o.arvore(n)}</section>`);
+  const cartoes=lista.map(n=>{const folha=!o.kids(n).length,i=o.idx(n),id=o.cas?pnId(o.cas.pre,o.key(n)):'';
+    const aberto=!folha&&(!!o.qn||(o.cas?typeof casSt!=='undefined'&&casSt.id===id:o.aberto(n)));
+    const painel=o.cas&&!folha&&!o.qn?casPainel(id,pnAreaCfg(o.cas.base,n,'Temas de '+o.nm(n))):'';
+    return `<div class="pn-w">`+pnCartao({k:o.key(n),nome:o.nm(n),ct:o.ct(n),un:o.un,est:o.est(o.key(n)),aberto,folha,tgl:folha?o.sel(i):o.cas?`casAbreFecha('${id}')`:o.tgl(i),sel:o.sel(i)})+painel+`</div>`});
+  const abertas=lista.filter(n=>o.kids(n).length&&(o.qn||(!o.cas&&o.aberto(n)))).map(n=>`<section class="pn-aberta pc${pnCor(o.nm(n))}" aria-label="Temas de ${esc(o.nm(n))}"><h4>Temas de ${esc(o.nm(n))}</h4>${o.arvore(n)}</section>`);
   return `<div class="pn-grade" role="group" aria-label="Grandes áreas">${cartoes.join('')}</div>${abertas.join('')}`;
-}
-// nós inteiros marcados (o mais alto de cada ramo): base do contador "Selecionar temas · N" e do resumo da cascata
+}// nós inteiros marcados (o mais alto de cada ramo): base do contador "Selecionar temas · N" e do resumo da cascata
 function pnMarcados(raiz,kids,est,key){const L=[],v=n=>{const e=est(key(n));if(e==='on')L.push(n);else if(e==='part')kids(n).forEach(v)};raiz.forEach(v);return L}
 // ---- configuração do seletor em cascata (cascata.js) para cada aba ----
 function ptEsCasCfg(){

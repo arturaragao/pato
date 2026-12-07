@@ -596,6 +596,11 @@
 
 Movido literalmente do CLAUDE.md em 01/12/2026. Mais novo em cima. A referência de como o salvamento das Notas funciona (1.48) está em NOTAS-SYNC.md.
 
+## Pato 1.6.0 — 07/12/2026 — Questões e Flashcards: filtros Prova/Ano, cartões compactos com painel flutuante, chips de classificação
+- Questões: saem os filtros Etapa e Dificuldade; entram Prova (derivada das tags) e Ano (TE xxxx, decrescente). Flashcards ganham Prova/Ano quando há dados.
+- Cartão de área de uma linha (nome + número discreto, ~46 px, sem "acerto/sem respostas"); a seta/cartão abre painel flutuante ao lado com temas > subtemas (mesmo componente do "Selecionar temas", `casPainel` em cascata.js; fecha ao tirar o mouse, no toque ao tocar fora; seleção compartilhada).
+- Questão respondida: chips Área › Tema › Subtema (`ptClChips`). Flashcards: `ar`/`cl` dos cards viram a chave, nomes com inicial maiúscula (`fcCap`). Comentário em células: já aceitava qualquer `## Rótulo` + tabela/negrito/grifo/lista (teste novo). Teste: teste/pato-ui160.test.js.
+
 ## 1.67.0 — 25/11/2026 — Notas: colar sem linha extra, imagem selecionada, Enter repete toggle, padronizar achado + conclusão; Notion: ZIP grande (>200 MB)
 (1) Colar (`build/notas.js`, `transformPasted`): parágrafo vazio no fim do que foi copiado (quebra de linha final do PACS/Word/navegador) é descartado; o cursor fica no fim da frase colada (inclusive em item de lista e no título de toggle). Imagem anexada (`ntInsereImagem`) e imagem colada ficam selecionadas (NodeSelection).
 (2) Enter (`ntDivideToggle`): no FIM do título de um toggle sem conteúdo (ou fechado) cria outro toggle abaixo; título vazio em toggle vazio sai para parágrafo; toggle aberto com conteúdo continua indo para dentro. Listas já continuam o item (Tiptap).

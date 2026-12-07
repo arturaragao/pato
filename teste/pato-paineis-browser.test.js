@@ -13,11 +13,11 @@ const CONTRASTE = `(()=>{
   const out={};
   for(const tema of ['dark','light']){
     document.documentElement.setAttribute('data-theme',tema);
-    const el=document.createElement('div');el.className='pn';el.innerHTML='<span class="pn-ct">x</span><span class="pn-pg">y</span>';document.body.appendChild(el);
+    const el=document.createElement('div');el.className='pn';el.innerHTML='<span class="pn-ct">x</span>';document.body.appendChild(el);
     let pior=99;
     for(let i=0;i<10;i++){
       el.className='pn pc'+i;const cs=getComputedStyle(el),bg=rgb(cs.backgroundColor),tx=rgb(cs.color);
-      const pg=getComputedStyle(el.querySelector('.pn-pg')),op=parseFloat(pg.opacity),mix=bg.map((v,j)=>tx[j]*op+v*(1-op));
+      const pg=getComputedStyle(el.querySelector('.pn-ct')),op=parseFloat(pg.opacity),mix=bg.map((v,j)=>tx[j]*op+v*(1-op));
       pior=Math.min(pior,cr(bg,tx),cr(bg,mix));
     }
     el.remove();out[tema]=Math.round(pior*100)/100;
@@ -35,7 +35,8 @@ test('Pato 1.5.0: painéis pastel e cascata nas Questões', { timeout: 180000 },
   await t.test('uma grade de painéis (4 áreas), contagem e progresso; sem barras escuras de área', async () => {
     assert.equal(await ev("document.querySelectorAll('.pn-grade .pn').length"), 4);
     const mama = await ev("[...document.querySelectorAll('.pn')].find(p=>p.textContent.includes('Mama')).innerText");
-    assert.match(mama, /Mama/); assert.match(mama, /\d+\s*questões/); assert.match(mama, /sem respostas/);
+    assert.match(mama, /Mama\s+\d+/); assert.doesNotMatch(mama, /acerto|sem respostas/);   // 1.6.0: cartão compacto, número ao lado do nome
+    assert.ok((await ev("document.querySelector('.pn').getBoundingClientRect().height")) <= 52, 'cartão baixo (<= 52 px)');
     assert.equal(await ev("document.querySelectorAll('.trw.ar').length"), 0, 'nenhuma área fechada vira barra');
     assert.equal(await ev("document.querySelectorAll('.pn-aberta').length"), 0);
   });
@@ -55,25 +56,34 @@ test('Pato 1.5.0: painéis pastel e cascata nas Questões', { timeout: 180000 },
     assert.ok(r.dark >= 4.5 && r.light >= 4.5, JSON.stringify(r));
   });
 
-  await t.test('clicar no painel abre os temas daquela área (sem a faixa roxa); o círculo seleciona a área', async () => {
-    await click('.pn[data-k]'); await ate("document.querySelector('.pn-aberta')");
-    assert.equal(await ev("document.querySelectorAll('.pn-aberta').length"), 1);
+  await t.test('clicar no cartão abre o painel flutuante ao lado (temas > subtemas); sair com o mouse fecha; o círculo seleciona a área', async () => {
+    await click('.pn[data-k]'); await ate("document.querySelector('.pn-w .cas-menu')");
+    assert.equal(await ev("document.querySelectorAll('.pn-aberta').length"), 0, 'nada de seção inline');
+    assert.equal(await ev("document.querySelectorAll('.cas-menu').length"), 1);
     assert.equal(await ev("document.querySelector('.pn.ab').getAttribute('aria-expanded')"), 'true');
-    assert.equal(await ev("getComputedStyle(document.querySelector('.pn-aberta .trw.ar')).display"), 'none');
-    await click('.pn.ab'); await ate("!document.querySelector('.pn-aberta')");   // clicar de novo recolhe
+    const lado = await ev("(()=>{const c=document.querySelector('.pn.ab').getBoundingClientRect(),m=document.querySelector('.cas-menu').getBoundingClientRect();return {c:{l:c.left,r:c.right,t:c.top},m:{l:m.left,r:m.right,t:m.top}}})()");
+    assert.ok(lado.m.l >= lado.c.r - 1 || lado.m.r <= lado.c.l + 1, 'painel ao lado do cartão, não por cima');
+    assert.match(await ev("document.querySelector('.cas-menu').getAttribute('aria-label')"), /^Temas de /);
+    if (SHOTS) { await ev("document.querySelector('.pn-grade').scrollIntoView({block:'start'});window.scrollBy(0,-70);1"); await espera(200); await C.shot(path.join(SHOTS, 'pato3-questoes-painel-1280.png')); }
+    // mouse sai do conjunto cartão+painel: fecha
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await ate("!document.querySelector('.cas-menu')", 4000);
+    assert.equal(await ev("!!document.querySelector('.pn.ab')"), false);
+    // clicar de novo no cartão alterna (abre e fecha)
+    await click('.pn[data-k]'); await ate("document.querySelector('.cas-menu')");
+    await click('.pn.ab'); await ate("!document.querySelector('.cas-menu')");
     const k = await ev("document.querySelector('.pn').dataset.k");
     await click('.pn .ck'); await ate("ptEs.sel.size>0");
     assert.equal(await ev("document.querySelector('.pn').classList.contains('on')"), true);
-    assert.equal(await ev("!!document.querySelector('.pn-aberta')"), false, 'o círculo não abre a área');
-    const n = await ev("ptEs.sel.size"), cont = await ev("+document.querySelector('.pn .pn-ct b').textContent");
+    assert.equal(await ev("!!document.querySelector('.cas-menu')"), false, 'o círculo não abre a área');
+    const n = await ev("ptEs.sel.size"), cont = await ev("+document.querySelector('.pn .pn-ct').textContent");
     assert.equal(n, cont, 'marcar a área marca todas as questões dela');
     assert.ok(k);
     await click('.pn .ck'); await ate("ptEs.sel.size===0");
   });
 
-  await t.test('grade responsiva: 4 colunas no computador, 2 no celular', async () => {
+  await t.test('grade responsiva: 5 ou mais colunas no computador, 2 no celular', async () => {
     const col = () => ev("getComputedStyle(document.querySelector('.pn-grade')).gridTemplateColumns.split(' ').length");
-    assert.equal(await col(), 4);
+    assert.ok(await col() >= 5, 'colunas: ' + await col());
     await largura(C, 390, 800); await espera(300);
     assert.equal(await col(), 2);
     assert.equal(await ev("document.documentElement.scrollWidth<=innerWidth+1"), true, 'sem rolagem horizontal');
@@ -100,10 +110,12 @@ test('Pato 1.5.0: painéis pastel e cascata nas Questões', { timeout: 180000 },
 
   if (SHOTS) await t.test('capturas', async () => {
     await ev("go('questoes');1"); await ate("document.querySelector('.pn-grade')");
-    await click('.pn[data-k]'); await ate("document.querySelector('.pn-aberta')"); await espera(200);
+    await click('.pn[data-k]'); await ate("document.querySelector('.cas-menu')"); await espera(200);
+    const linha = await ev("(()=>{const r=document.querySelector('.cas-col[data-n=\"0\"] .cas-row[aria-haspopup]')||document.querySelector('.cas-row');const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...linha }); await espera(400);
     await ev("document.querySelector('.pn-grade').scrollIntoView({block:'start'});window.scrollBy(0,-70);1"); await espera(200);
     await C.shot(path.join(SHOTS, 'pato3-questoes-1280.png'));
-    await largura(C, 390, 800); await espera(300);
+    await ev("casFecha();1"); await largura(C, 390, 800); await espera(300);
     await ev("document.querySelector('.pn-grade').scrollIntoView({block:'start'});window.scrollBy(0,-70);1"); await espera(200);
     await C.shot(path.join(SHOTS, 'pato3-questoes-390.png'));
     await ev("ptEs.abertos.clear();render();1"); await espera(200);
@@ -126,23 +138,27 @@ test('Pato 1.5.0: painéis pastel e cascata nos Flashcards', { timeout: 180000 }
   const SEMEIA = `(()=>{window.FC_QUESTOES=${JSON.stringify(fqDados)};if(!cards.some(c=>c.id==='fq_tor_a')){rsSemeia();render()}return cards.some(c=>c.id==='fq_tor_a')&&!!document.querySelector('.pn-grade')})()`;
   await ate(SEMEIA, 15000);
 
-  await t.test('painéis das áreas com "N cartões" e progresso; clicar abre os temas; o círculo marca a área inteira', async () => {
+  await t.test('cartões compactos (nome + número); clicar abre o painel flutuante de temas; o círculo marca a área inteira', async () => {
     const n = await ev("document.querySelectorAll('.pn-grade .pn').length");
     assert.ok(n >= 3, 'ao menos 3 áreas: ' + n);
     assert.equal(await ev("document.querySelectorAll('.trw.ar').length"), 0);
-    assert.match(await ev("document.querySelector('.pn').innerText"), /\d+\s*cartões?/);
-    await click('.pn[data-k]'); await ate("document.querySelector('.pn-aberta')");
-    assert.ok((await ev("document.querySelectorAll('.pn-aberta .trw').length")) >= 1);
-    await click('.pn.ab'); await ate("!document.querySelector('.pn-aberta')");
+    assert.match(await ev("document.querySelector('.pn').innerText"), /^\S.*\s+\d+/);
+    assert.doesNotMatch(await ev("document.querySelector('.pn').innerText"), /venc|novo|em dia/);
+    assert.ok(await ev("[...document.querySelectorAll('.pn-nm')].every(e=>/^[A-ZÀ-Ý]/.test(e.textContent))"), 'nomes com inicial maiúscula');
+    await click('.pn[data-k]'); await ate("document.querySelector('.cas-menu')");
+    assert.ok((await ev("document.querySelectorAll('.cas-menu .cas-row').length")) >= 1);
+    await click('.pn.ab'); await ate("!document.querySelector('.cas-menu')");
     await click('.pn .ck'); await ate("fcSelTemas.size>0");
     assert.equal(await ev("document.querySelector('.pn').classList.contains('on')"), true);
     await click('.pn .ck'); await ate("fcSelTemas.size===0");
-    assert.equal(await ev("getComputedStyle(document.querySelector('.pn-grade')).gridTemplateColumns.split(' ').length"), 4);
+    assert.ok((await ev("getComputedStyle(document.querySelector('.pn-grade')).gridTemplateColumns.split(' ').length")) >= 5);
     if (SHOTS) {
-      await click('.pn[data-k]'); await ate("document.querySelector('.pn-aberta')"); await espera(200);
+      await click('.pn[data-k]'); await ate("document.querySelector('.cas-menu')"); await espera(200);
+      const linha = await ev("(()=>{const r=document.querySelector('.cas-col[data-n=\"0\"] .cas-row[aria-haspopup]')||document.querySelector('.cas-row');const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+      await call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...linha }); await espera(400);
       await ev("document.querySelector('.pn-grade').scrollIntoView({block:'start'});window.scrollBy(0,-70);1"); await espera(200);
       await C.shot(path.join(SHOTS, 'pato3-flashcards-1280.png'));
-      await largura(C, 390, 800); await espera(300);
+      await ev("casFecha();1"); await largura(C, 390, 800); await espera(300);
       await ev("document.querySelector('.pn-grade').scrollIntoView({block:'start'});window.scrollBy(0,-70);1"); await espera(200);
       await C.shot(path.join(SHOTS, 'pato3-flashcards-390.png'));
       await largura(C, 1280, 900); await espera(300);

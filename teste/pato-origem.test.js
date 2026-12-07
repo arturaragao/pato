@@ -66,7 +66,7 @@ test('tela Questões: sem origem/ano na árvore e com o bloco "Origem" abaixo', 
   const c = ctx({ Q: qs, DIF: { f: { nome: 'Fácil' } }, bannerEst: () => '', vQuestoes: () => '', toast() {}, render() {},
     arvNos: (raiz, o) => raiz.map(n => `[${o.nm(n)}|${o.ct(n)}]`).join('') });
   const h = c.vEstudarPt();
-  assert.ok(!/TE 20|>SBP</.test(h.split('class="pt-orig"')[0]), 'árvore sem origem/ano');
+  assert.ok(!/TE 20|>SBP</.test(h.split('Temas e subtemas')[1].split('class="pt-orig"')[0]), 'árvore sem origem/ano');   // (os selects Prova/Ano da 1.6.0 ficam acima da árvore)
   assert.ok(h.includes('class="pt-orig"') && h.includes('Origem') && h.includes('Fonte') && h.includes('Ano'));
   assert.ok(h.indexOf('Temas e subtemas') < h.indexOf('class="pt-orig"'));
 });
@@ -78,7 +78,7 @@ test('montagem: app.js tem Painel, isMeta com origem, cabeçalho só origem/ano 
   assert.ok(app.includes('${ptCabQ(q,fb)}') && app.includes("return esc(ptOrigemTxt(q)+"));
   assert.ok(!app.includes("['CBR',au?'Autoral'"), 'cabeçalho não escreve CBR');
   assert.match(fs.readFileSync(path.join(raiz, 'shim.js'), 'utf8'), /ano: u\.ano \?\? null/);
-  assert.ok(app.includes("t=og(p[1])||'',s=og(p[2])||''"), 'chave de flashcard também ignora origem/ano');
+  assert.ok(app.includes("t=fcCap(og(p[1])||''),s=fcCap(og(p[2])||'')"),'chave de flashcard também ignora origem/ano');
 });
 
 test('Foco do Painel: ordena por incidência × erro × não vistas e ignora "sem área"', () => {

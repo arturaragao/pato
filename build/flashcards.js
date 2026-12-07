@@ -125,7 +125,7 @@ function fcMetaMapa(){
   });
   fcQCards().forEach(k=>{
     if(!k||!k.id)return;
-    byId.set(k.id,{chave:k.chave||'',tema:k.tema||'',comImagem:!!(k.comImagem||(k.fi?.length)||(k.vi?.length)),incid:Number(k.incid)||0,q:k.q||null,fonte:k.fonte||'',baralho:'Questões do banco'});
+    byId.set(k.id,{chave:k.chave||'',ar:k.ar||'',cl:k.cl||null,tags:k.tags||null,tema:k.tema||'',comImagem:!!(k.comImagem||(k.fi?.length)||(k.vi?.length)),incid:Number(k.incid)||0,q:k.q||null,fonte:k.fonte||'',baralho:'Questões do banco'});
   });
   return _fcMetaCache={byId,byRes};
 }
@@ -133,19 +133,21 @@ function fcMeta(c){
   if(!c)return {chave:'',tema:'',comImagem:false,incid:0,q:null,fonte:'',baralho:''};
   const {byId,byRes}=fcMetaMapa(),m=byId.get(c.id);
   const resTag=!m&&c.tg?cTags(c).map(t=>byRes.get(norm(t))).find(Boolean):null;
-  const chave=c.chave||m?.chave||resTag?.chave||'';
+  const ar=c.ar||m?.ar||'',cl=c.cl||m?.cl||[];   // 1.6.0: área e [tema, subtema] vêm dos próprios cartões (ar/cl); chave só como reserva
+  const chave=ar?[ar,cl[0]||'',cl[1]||''].join('|').replace(/\|+$/,'|'):(c.chave||m?.chave||resTag?.chave||'');
   const tema=c.tema||m?.tema||resTag?.tema||'';
   const comImagem=!!(c.comImagem||m?.comImagem||(c.fi&&c.fi.length)||(c.vi&&c.vi.length));
   const incid=c.incid!=null?(Number(c.incid)||0):(m?.incid||0);
   return {chave,tema,comImagem,incid,q:c.q||m?.q||null,fonte:c.fonte||m?.fonte||'',baralho:m?.baralho||resTag?.baralho||''};
 }
 const fcTemImagem=c=>fcMeta(c).comImagem;
+const fcCap=s=>s?s[0].toUpperCase()+s.slice(1):s;   // só a 1ª letra (nomes vindos de chave em minúsculas: pancreas -> Pancreas)
 function fcChaveParts(chave){
   const p=String(chave||'').split('|').map(s=>s.trim());
   const og=x=>x&&typeof ptTagOrigem==='function'&&ptTagOrigem(x)?'':x;   // 1.4.0: origem/ano (SBP, TE 2012...) nunca são tema/subtema
-  const a=p[0]||'',t=og(p[1])||'',s=og(p[2])||'';
+  const a=fcCap(p[0]||''),t=fcCap(og(p[1])||''),s=fcCap(og(p[2])||'');
   if(!a&&!t&&!s)return null;
-  const aNome=(typeof AREA_BY!=='undefined'&&AREA_BY[a]?.nome)||a;
+  const aNome=(typeof AREA_BY!=='undefined'&&AREA_BY[p[0]||'']?.nome)||a;   // id minúsculo (ped, dens, cp) procurado antes de capitalizar
   return {a,t,s,aNome,areaK:a+'|',temaK:t?a+'|'+t+'|':'',fullK:s?a+'|'+t+'|'+s:(t?a+'|'+t+'|':a+'|')};
 }
 function fcChaveLabel(p){
@@ -168,7 +170,22 @@ function fcTemaOk(c,fil=fcTema){
   return norm(p.a)===norm(fp[0])&&norm(p.t)===norm(fp[1]||'')&&norm(p.s)===norm(fp[2]||'');
 }
 const fcImgOk=(c,img=fcImg)=>img==='com'?fcTemImagem(c):img==='sem'?!fcTemImagem(c):true;
-const fcFiltroOk=c=>cTagOk(c)&&fcTemaOk(c)&&fcSelOk(c)&&fcImgOk(c);
+// 1.6.0: filtros Prova/Ano (tags do cartão ou da questão de origem); os selects só aparecem se algum cartão tiver
+let fcF={prova:'',ano:''};
+function fcProvaAno(c){
+  const m=fcMeta(c),qq=m.q&&typeof QID!=='undefined'?QID[m.q]:null,tg=[...cTags(c),...(m.tags||[]),...(qq?qq.tags||[]:[])];
+  return typeof ptProvasDeTags==='function'?{provas:ptProvasDeTags(tg,qq&&qq.tipo,m.fonte==='Pathology Outlines'?m.fonte:''),ano:ptAnoDeTags(tg,qq&&qq.ano)}:{provas:[],ano:''};
+}
+const fcPaOk=c=>{if(!fcF.prova&&!fcF.ano)return true;const x=fcProvaAno(c);return (!fcF.prova||x.provas.includes(fcF.prova))&&(!fcF.ano||x.ano===fcF.ano)};
+const fcFiltroOk=c=>cTagOk(c)&&fcTemaOk(c)&&fcSelOk(c)&&fcImgOk(c)&&fcPaOk(c);
+function fcPaSet(c,v){fcF[c]=v||'';render()}
+function fcPaHtml(){
+  if(typeof ptProvaAnoOpcoes!=='function')return '';
+  const o=ptProvaAnoOpcoes(cards.filter(x=>!x.x).map(fcProvaAno));
+  if(!o.provas.length&&!o.anos.length)return '';
+  const sel=(rot,c,ops,todas)=>`<label>${rot} <select onchange="fcPaSet('${c}',this.value)"><option value="">${todas}</option>${ops.map(v=>`<option value="${esc(v)}"${fcF[c]===v?' selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+  return `<div class="row">${sel('Prova','prova',o.provas,'Todas')}${sel('Ano','ano',o.anos,'Todos')}</div>`;
+}
 function fcTemaSet(v){fcTema=v||'';render()}
 function fcImgSet(v){fcImg=v||'todos';render()}
 
@@ -1051,7 +1068,7 @@ function fcArvoreHtml(arv){
     tglJs:(i,leaf)=>leaf?`fcNoSel(${i})`:`fcNoAbre(${i})`,selJs:i=>`fcNoSel(${i})`,est:k=>fcNoEst(fcNoMapa.get(k))};
   // 1.5.0: grandes áreas em painéis pastel (pn-paineis.js); clicar abre a árvore de temas da área
   const html=pnHtml({areas:fcNoRaiz,qn:opt.qn,kids:opt.kids,nm:opt.nm,key:opt.key,ct:o=>o.n,un:['cartão','cartões'],
-    prog:o=>o.venc||o.novo?[o.venc?`${o.venc} venc.`:'',o.novo?`${o.novo} ${o.novo===1?'novo':'novos'}`:''].filter(Boolean).join(' · '):'em dia',
+    cas:{pre:'fc',base:fcCasCfg()},
     est:opt.est,aberto:o=>fcArvAberto.has(o.k),idx,tgl:i=>`fcNoAbre(${i})`,sel:i=>`fcNoSel(${i})`,arvore:o=>arvNos([o],opt)});
   return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas dos flashcards">${html||'<p class="mut">Nenhum tema encontrado.</p>'}</div>`;
 }
@@ -1073,7 +1090,7 @@ function vFc(){
   const filtrados=todos.filter(fcFiltroOk);
   const lista=filtrados.filter(x=>!q||norm(fcTxt(x.f)+' '+fcTxt(x.v)+' '+(x.tg||'')+' '+fcMeta(x).tema).includes(q)).slice(0,60);
   const TG={};todos.forEach(x=>cTags(x).forEach(t=>{const k=norm(t);(TG[k]??={t,n:0}).n++}));
-  const nSel=fcAtivos().filter(fcFiltroOk).length,temFiltro=!!(fcTags.size||fcTema||fcSelTemas.size||fcImg!=='todos');
+  const nSel=fcAtivos().filter(fcFiltroOk).length,temFiltro=!!(fcTags.size||fcTema||fcSelTemas.size||fcImg!=='todos'||fcF.prova||fcF.ano);
   const now=Date.now(),hFeitos=fcHojeEstado().feitos.length,hExtra=hFeitos>=FC_HOJE_META,hFila=fcHojeFila(FC_BLOCO_TAM,hExtra),hRest=hFila.length;
   const hBlocos=fcHojeBlocosDia(),hAberto=hBlocos.find(b=>!b.fim),hConc=hBlocos.filter(b=>b.fim).length;
   const hProxNum=hBlocos.length+1,hAbertoFeitas=hAberto?hAberto.ids.filter(id=>hAberto.resp?.[id]).length:0;
@@ -1092,7 +1109,8 @@ function vFc(){
       <button type="button" class="${fcImg==='todos'?'on':''}" onclick="fcImgSet('todos')">Todos (${nTodos})</button>
       <button type="button" class="${fcImg==='com'?'on':''}" onclick="fcImgSet('com')">Com imagem (${nCom})</button>
       <button type="button" class="${fcImg==='sem'?'on':''}" onclick="fcImgSet('sem')">Sem imagem (${nSem})</button>
-    </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';render()">Limpar filtros</button>`:''}</div>
+    </div>${temFiltro?`<button type="button" class="b s fc-limpa" onclick="fcTags.clear();fcTema='';fcSelTemas.clear();fcImg='todos';fcF.prova='';fcF.ano='';render()">Limpar filtros</button>`:''}</div>
+  ${fcPaHtml()}
   <div class="row fc-arv-bus"><input id="fc_arvq" type="search" placeholder="Buscar tema (ex.: rim, BI-RADS, endometriose)" aria-label="Buscar tema" value="${esc(fcArvQ)}" onchange="fcArvQ=this.value;render()"></div>
   ${(()=>{const h=fcArvoreHtml(arv);return `<div class="pn-barra">${casHtml('fc',fcCasCfg())}</div>`+fcArvSelBar()+h})()}
   <p class="mut fc-arv-res">${nSel} cartões ${temFiltro?`no filtro (de ${c.tot})`:'ativos'} · ${cfg.fcNovosPrimeiro?'novos primeiro (sem limite diário)':`${cfg.fcNovos} novos e ${cfg.fcMax} revisões por dia`}</p>

@@ -5,7 +5,7 @@
 // (se existir) ou das tags que não são de metadados. Questões sem área ficam em "Sem área" (nada some). Só conta questão com gabarito.
 // 1.4.0: origem e ano da prova (SBP 2012...) NÃO são tema: saem da árvore (isMeta) e viram o filtro "Origem" (fonte + anos, chips).
 // A árvore usa o mesmo HTML/CSS do Radio (arvNos: .arv/.trw/.ck).
-let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',etapa:'',dif:'',status:'todas',ordem:'misto'},outros:new Set(),orig:{f:new Set(),a:new Set()},origL:{f:[],a:[]},q:''};
+let ptEs={abertos:new Set(),sel:new Set(),n:20,nos:[],f:{area:'',prova:'',status:'todas',ordem:'misto'},outros:new Set(),orig:{f:new Set(),a:new Set()},origL:{f:[],a:[]},q:''};
 // tags que só dizem de onde a questão veio (fonte, ano/prova, tipo de prova): nunca viram tema/subtema
 function ptTagOrigem(t){
   const n=String(typeof norm==='function'?norm(t):t||'').trim().toLowerCase();
@@ -26,6 +26,36 @@ function ptOrigemDe(q){
 const ptOrigemTxt=q=>{const o=ptOrigemDe(q);return [o.fonte,o.ano].filter(Boolean).join(' ')};
 // cabeçalho do quiz: "· SBP 2012" (sem origem conhecida, nada)
 const ptCabQ=(q,fb)=>{const t=tituloQ(q,fb);return t?`<span class="mut">·</span><b class="qtitle">${t}</b>`:''};
+// 1.6.0: Prova (tipo de prova) e Ano (TE xxxx) derivados das tags; usados nos filtros de Questões e Flashcards
+const PT_PROVAS=['Teórica','Microscopia','Macroscopia e necropsia','Dissertativa','Pathology Outlines'];
+function ptProvasDeTags(tags,tipo,fonte){
+  const n=(Array.isArray(tags)?tags:[]).map(t=>String(typeof norm==='function'?norm(t):t||'').trim().toLowerCase()),r=[];
+  if(n.includes('prova teorica'))r.push('Teórica');
+  if(n.includes('microscopia'))r.push('Microscopia');
+  if(n.includes('macroscopia e necropsia')||n.includes('macroscopia'))r.push('Macroscopia e necropsia');
+  if(tipo==='dissertativa'||n.includes('dissertativa'))r.push('Dissertativa');
+  if(fonte==='Pathology Outlines'||n.includes('pathology outlines'))r.push('Pathology Outlines');
+  return r;
+}
+const ptProvasDe=q=>ptProvasDeTags(q&&q.tags,q&&q.tipo,ptOrigemDe(q).fonte);
+// ano como aparece na tag ("TE 2019"); sem tag de ano usa o campo ano
+function ptAnoDeTags(tags,ano){
+  const t=(Array.isArray(tags)?tags:[]).map(x=>String(x).trim().replace(/\s+/g,' ')).find(x=>/^[A-Za-z]{1,3} ?(19|20)\d\d$/.test(x));
+  if(t)return t.replace(/^([A-Za-z]+) ?(\d{4})$/,(m,a,y)=>a.toUpperCase()+' '+y);
+  return ano!=null&&/^(19|20)\d\d$/.test(String(ano).trim())?String(ano).trim():'';
+}
+const ptAnoDe=q=>ptAnoDeTags(q&&q.tags,q&&q.ano);
+const ptAnoNum=a=>+(String(a).match(/\d{4}/)||[0])[0];
+// opções dos selects Prova/Ano a partir de [{provas,ano}] (só o que existe nos dados; ano do mais recente ao mais antigo)
+function ptProvaAnoOpcoes(itens){
+  const P=new Set(),A=new Set();itens.forEach(i=>{i.provas.forEach(p=>P.add(p));if(i.ano)A.add(i.ano)});
+  return {provas:PT_PROVAS.filter(p=>P.has(p)),anos:[...A].sort((a,b)=>ptAnoNum(b)-ptAnoNum(a)||String(b).localeCompare(String(a)))};
+}
+// 1.6.0: chips Área › Tema › Subtema (ar, cl[0], cl[1]) em bloco próprio, no mesmo estilo das tags da questão (depois de responder)
+function ptClChips(q){
+  const L=[q&&q.ar,...((q&&Array.isArray(q.cl)?q.cl:[]).slice(0,2))].map(x=>String(x??'').trim()).filter(Boolean);
+  return L.length?`<div class="tagstop pt-clchips" aria-label="Área, tema e subtema">${L.map(t=>`<span class="tag">${esc(t)}</span>`).join('<span class="mut" aria-hidden="true"> › </span>')}</div>`:'';
+}
 function ptEsCaminho(q){
   const area=(q.ar&&String(q.ar).trim())||'Sem área',ar0=norm(area);
   const base=Array.isArray(q.cl)&&q.cl.length?q.cl:(q.tags||[]).filter(t=>t&&!isMeta(t));
@@ -56,12 +86,11 @@ function ptOrigemOk(q,orig=ptEs.orig){
   const o=ptOrigemDe(q);
   return (!orig.f.size||orig.f.has(o.fonte))&&(!orig.a.size||orig.a.has(o.ano));
 }
-// filtros Área/Etapa/Dificuldade/Status (mesma regra do Estudar do Radio); a área é o campo "ar" do Pato
+// filtros Área/Prova/Ano/Status (1.6.0: Etapa e Dificuldade saíram); a área é o campo "ar" do Pato
 function ptEsOk(q,ult,now){
   const f=ptEs.f,u=ult[q.id];
   if(f.area&&ptEsCaminho(q)[0]!==f.area)return false;
-  if(f.etapa&&etapaDe(q)!==f.etapa)return false;
-  if(f.dif&&q._d!==f.dif)return false;
+  if(f.prova&&!ptProvasDe(q).includes(f.prova))return false;
   if(!ptOrigemOk(q))return false;
   if(f.status==='novas')return !u;
   if(f.status==='erradas')return !!u&&!u.ok;
@@ -87,7 +116,7 @@ function ptEsArvoreHtml(arv){
     tglJs:(i,leaf)=>leaf?`ptEsSel(${i})`:`ptEsAbre(${i})`,selJs:i=>`ptEsSel(${i})`,est};
   // 1.5.0: grandes áreas em painéis pastel (pato-paineis.js); clicar abre a árvore de temas da área
   const html=pnHtml({areas:arv.areas,qn:opt.qn,kids:opt.kids,nm:opt.nm,key:opt.key,ct:o=>o.n,un:['questão','questões'],
-    prog:o=>o.resp?`acerto ${Math.round(o.ok/o.resp*100)}%`:'sem respostas',
+    cas:{pre:'est',base:ptEsCasCfg()},
     est,aberto:o=>ptEs.abertos.has(o.k),idx,tgl:i=>`ptEsAbre(${i})`,sel:i=>`ptEsSel(${i})`,arvore:o=>arvNos([o],opt)});
   return `<div class="arv fc-arv-nos" role="tree" aria-label="Temas das questões">${html||'<p class="mut">Nada neste filtro.</p>'}</div>`;
 }
@@ -134,9 +163,9 @@ function vEstudarPt(){
   const gestao=typeof vQuestoes==='function'?vQuestoes():'';
   if(!todas.length)return `${banner}${gestao}`;
   const areas=[...new Set(todas.map(q=>ptEsCaminho(q)[0]))].sort((a,b)=>String(a).localeCompare(String(b),'pt'));
+  const pa=ptProvaAnoOpcoes(todas.map(q=>({provas:ptProvasDe(q),ano:ptAnoDe(q)})));
   const filtros=[
-    ptEsSelect('Etapa','etapa',[['','Todas'],['teórica','teórica'],['prática','prática']]),
-    ptEsSelect('Dificuldade','dif',[['','Todas'],...Object.entries(DIF).map(([k,v])=>[k,v.nome])]),
+    ptEsSelect('Prova','prova',[['','Todas'],...pa.provas.map(p=>[p,p])]),
     ptEsSelect('Status','status',[['todas','Todas'],['novas','Não vistas'],['erradas','Que errei'],['duvida','Dúvida/chute'],['vencidas','Revisão vencida']]),
     `<label>Nº <input type="number" min="1" max="200" value="${ptEs.n}" style="width:72px" onchange="ptEs.n=+this.value"></label>`,
     ptEsSelect('Ordem','ordem',[['misto','Misturar (recomendado)'],['bloco','Em bloco']])

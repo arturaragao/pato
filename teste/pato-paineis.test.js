@@ -31,12 +31,13 @@ test('cor pastel estável por área: não depende de acento, caixa, ordem nem da
   assert.ok(new Set(cores.slice(0, 4)).size === 4, 'as 4 áreas fictícias usam cores diferentes');
 });
 
-test('grade: um cartão por área com nome, contagem, progresso, círculo e classe de cor; a área com filhos abre, a folha marca', () => {
+test('grade: um cartão compacto por área com nome, contagem (sem linha de acerto), círculo e classe de cor; a área com filhos abre, a folha marca', () => {
   const api = novo(), { o, nos } = opcoes(api);
   const h = api.pnHtml(o);
   assert.equal((h.match(/class="pn pc\d/g) || []).length, 3);
-  assert.match(h, /<b>12<\/b> questões/);
-  assert.match(h, /prog a\|/);
+  assert.match(h, /<span class="pn-nm">Patologia geral<\/span><span class="pn-ct">12<\/span>/);   // nome e número na mesma linha
+  assert.match(h, /title="12 questões"/);
+  assert.ok(!/acerto|sem respostas|pn-pg|pn-topo/.test(h), 'cartão sem a linha de acerto');
   assert.match(h, new RegExp(`class="pn pc${api.pnCor('Mama')}[ "]`));
   assert.match(h, /data-k="a\|"[^>]*aria-expanded="false" onclick="abre\(0\)"/);
   assert.match(h, /class="ck " role="checkbox"[^>]*onclick="stp\(event\);marca\(0\)"/);
@@ -47,13 +48,13 @@ test('grade: um cartão por área com nome, contagem, progresso, círculo e clas
   assert.ok(!h.includes('pn-aberta'), 'nada aberto: sem seção de temas');
 });
 
-test('clique no cartão abre a seção de temas da área (e só a dela); seleção marca on/part', () => {
+test('sem painel flutuante (cas), a área aberta mostra a seção de temas (só a dela); seleção marca on/part', () => {
   const api = novo(), { o, aberto, sel } = opcoes(api);
   aberto.add('b|'); sel.add('a|');
   const h = api.pnHtml(o);
   assert.equal((h.match(/class="pn-aberta pc\d/g) || []).length, 1);
   assert.match(h, /<h4>Temas de Mama<\/h4><arvore b\|>/);
-  assert.match(h, /class="pn pc\d ab" [^>]*data-k="b\|" aria-expanded="true"/);
+  assert.match(h, /class="pn pc\d ab" [^>]*data-k="b\|"[^>]*aria-expanded="true"/);
   assert.match(h, /class="pn pc\d on" [^>]*data-k="a\|"/);
   assert.match(h, /class="ck on" role="checkbox" aria-checked="true"/);
 });
