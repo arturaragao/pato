@@ -147,7 +147,7 @@ test('Pato 1.2.0: celular 390x844', { timeout: 240000 }, async (t) => {
     assert.match(await ev("document.querySelector('.nt-pm').innerText"), /Toggle A/, 'texto do toggle preservado');
   });
 
-  await t.test('16/17) imagem: toque abre o visualizador; Enter e colar substituem a imagem selecionada', async () => {
+  await t.test('16/17) imagem: toque abre o visualizador; Enter mantem e colar substitui a imagem selecionada', async () => {
     const selImg = () => ev(`(()=>{const v=NT.ed.view;let p=-1;v.state.doc.descendants((n,q)=>{if(n.type.name==='image'&&p<0)p=q});if(p<0)return false;v.dispatch(v.state.tr.setSelection(TT.pm.state.NodeSelection.create(v.state.doc,p)));v.focus();return true})()`);
     const nImg = () => ev("(()=>{let n=0;NT.ed.state.doc.descendants(x=>{if(x.type.name==='image')n++});return n})()");
     const img = { type: 'image', attrs: { src: './img/teste-a.png' } };
@@ -165,7 +165,7 @@ test('Pato 1.2.0: celular 390x844', { timeout: 240000 }, async (t) => {
     await reset(par('antes'), img, par('depois'));
     assert.equal(await selImg(), true);
     await C.especial('Enter'); await espera(250);
-    assert.equal(await nImg(), 0, 'Enter com imagem selecionada remove a imagem');
+    assert.equal(await nImg(), 1, '1.7.0: Enter com imagem selecionada NAO remove a imagem');
     assert.match(await ev("NT.ed.getText()"), /antes[\s\S]*depois/, 'texto ao redor preservado');
     // Colar texto
     await reset(par('antes'), img, par('depois'));

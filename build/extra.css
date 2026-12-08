@@ -294,7 +294,8 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   body .nt-pm>[data-type="details"]{margin-left:-24px}
   .nt-pm .nt-seta{width:24px;height:32px;font-size:.7rem;line-height:32px}
   /* flashcard: as 4 notas sempre visiveis acima da barra de abas; "Frente" fica abaixo delas; "Mostrar resposta" fica parado no fim do cartao (Radio 1.88.0) */
-  .fcg-fix{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:3;background:var(--bg);padding:8px 0 6px}
+  /* 1.7.0: nada fixo no celular alem da barra de abas: notas rolam com a pagina */
+  .fcg-fix{position:static;background:none;padding:8px 0 6px}
   .fc-frente{min-height:36px}
   .trw .ct em.fc-v,.trw .ct em.fc-nv{display:inline}
   /* 9. imagens das notas em largura total (toque abre o #zoom) */
@@ -318,7 +319,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .fcbar .qblocos select{min-height:36px;padding:0 8px;font-size:.88rem}
   .fcwrap{display:block;margin-bottom:6px}
   .fcwrap>.fcnav-bt{display:none}
-  .fc-nav2{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 12px;color:var(--mut);font-size:.82rem;font-weight:600}
+  .fc-nav2{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0 12px;color:var(--mut);font-size:.82rem;font-weight:600}
   .fc-nav2 button{width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--mut);font-size:1.1rem;line-height:1;display:inline-flex;align-items:center;justify-content:center}
   .fc-nav2 button:disabled{opacity:.35}
 }
@@ -383,3 +384,19 @@ header nav button.nav-extra{display:none}
 .pt-orig .dimg{margin:6px 0}
 .pt-orig .tag small{opacity:.7;font-weight:600}
 .trw.ar .ct em{color:#fff;opacity:.85}
+
+/* 1.7.0: celular (<=600px) — topo rola com a pagina; celula de progresso do bloco numa fileira so (texto + numeros, o resto se ve arrastando). Computador (>600px) nao muda. */
+.qn-txt{display:none}
+@media(max-width:600px){
+  body header{position:static}
+  .timer{top:calc(8px + env(safe-area-inset-top,0px))}
+  body .nt{--nt-top:env(safe-area-inset-top,0px)!important}
+  body:is(.emfc,.emquiz:not(.lay-original)) .qlay>.qnav{padding:3px 8px;border-radius:10px;gap:0;flex-wrap:nowrap}
+  body:is(.emfc,.emquiz:not(.lay-original)) .qnav>.row{display:none}
+  body:is(.emfc,.emquiz:not(.lay-original)) .qnav .qgrid{flex:1 1 0;min-width:0;position:relative;padding:0;gap:4px;max-height:28px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;align-content:flex-start}
+  body:is(.emfc,.emquiz:not(.lay-original)) .qnav .qgrid::-webkit-scrollbar{display:none}
+  body:is(.emfc,.emquiz:not(.lay-original)) .qnav .qn-txt{display:flex;align-items:center;flex:0 0 auto;height:28px;padding-right:8px;font-size:.8rem;font-weight:700;white-space:nowrap}
+  body:is(.emfc,.emquiz:not(.lay-original)) .qnav .qn{height:28px;scroll-snap-align:start}
+  .fcbar{margin-bottom:6px}
+  .fcbar .fc-sair,.fcbar .qblocos select,.fcbar .fc-enc{min-height:0;height:36px}
+}

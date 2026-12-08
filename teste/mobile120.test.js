@@ -58,7 +58,7 @@ test('flashcard em revisão: "↺ Frente" vem DEPOIS dos 4 botões de nota e for
   assert.equal(src.split('class="fc-frente"').length - 1, 1, 'só um botão Frente');
   const rod = src.slice(src.indexOf('const avHtml='), src.indexOf('const barra=fcBarra()'));
   assert.ok(!rod.includes('fc-frente'), 'rodapé do cartão não tem mais o Frente');
-  assert.match(css, /\.fcg-fix\{position:sticky;bottom:calc\(64px \+ env\(safe-area-inset-bottom/, 'notas e "Mostrar resposta" ficam acima da barra');
+  assert.match(css, /\.fcg-fix\{position:static/, '1.7.0: notas rolam com a pagina no celular');
 });
 
 test('barra de abas do celular: sem esconder ao rolar, só some com o teclado aberto, e nada fica por baixo dela', () => {

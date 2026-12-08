@@ -151,6 +151,6 @@ test('5: painel de paginas no celular fecha sem history.back (nao desfaz a naveg
 test('6: Mostrar resposta nao e sticky (so as 4 notas); 2: sync so bolinha', () => {
   const css = fs.readFileSync(path.join(raiz, 'build/extra.css'), 'utf8');
   assert.doesNotMatch(css, /fc-mostra\{position:sticky|fc-mostra[^{]*\{[^}]*sticky/);
-  assert.match(css, /\.fcg-fix\{position:sticky/);
+  assert.match(css, /\.fcg-fix\{position:static/, '1.7.0: notas rolam com a pagina no celular');
   assert.match(css, /^#sync\{[^}]*\}#sync span\{display:none\}/m);
 });
