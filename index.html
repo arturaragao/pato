@@ -404,6 +404,31 @@ header nav button.nav-extra{display:none}
 
 /* 1.91: fonte de cada imagem, discreta, abaixo das imagens */
 .fc-fonte{display:flex;flex-direction:column;gap:2px;margin:4px 0 2px;font-size:.7rem;color:var(--mut);word-break:break-all;text-align:center}
+
+/* 1.92.0: tela horizontal (monitor deitado) — aproveita a largura em vez de rolar. Tela em pe continua como estava. */
+@media(min-width:1100px) and (min-aspect-ratio:5/4){
+  /* Flashcards: frente (pergunta + imagem) fixa a esquerda, resposta a direita */
+  body.emfc main{max-width:min(1640px,100%);padding-top:10px}
+  body.emfc .fcbar{margin-bottom:8px}
+  body.emfc .fc-img{max-height:calc(100vh - 330px);min-height:0}
+  body.emfc .fcard:has(>hr){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);column-gap:26px;align-items:start;text-align:left}
+  body.emfc .fcard:has(>hr)>*{grid-column:2}
+  body.emfc .fcard:has(>hr)>.fcf:not(hr~.fcf){grid-column:1;grid-row:1 / span 20;position:sticky;top:70px;text-align:center}
+  body.emfc .fcard:has(>hr)>hr{display:none}
+  body.emfc .fcard:has(>hr)>hr~.fcf{border-left:1px solid var(--bd);padding-left:24px;margin:0}
+  body.emfc .fcard:has(>hr) .fc-img{max-height:calc(100vh - 250px)}
+  /* varias imagens: lado a lado encolhendo (3+ quebram em 2 fileiras) */
+  body.emfc .fc-imgs{flex-wrap:nowrap}
+  body.emfc .fc-imgs>.fc-img{flex:0 1 auto;min-width:0}
+  body.emfc .fc-imgs:has(>.fc-img:nth-child(3)){flex-wrap:wrap}
+  body.emfc .fc-imgs:has(>.fc-img:nth-child(3))>.fc-img{max-height:calc((100vh - 300px) / 2);max-width:calc(50% - 4px)}
+  /* Questoes no layout padrao (Compacto): imagem fixa a esquerda, enunciado e alternativas a direita (igual ao "Lado a lado") */
+  body.emquiz.lay-compacto main{max-width:min(1640px,100%)}
+  body.emquiz.lay-compacto .qlay>div:first-child>.card:has(>.imgs .gal){display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  body.emquiz.lay-compacto .qlay>div:first-child>.card:has(>.imgs .gal)>*{grid-column:2}
+  body.emquiz.lay-compacto .qlay>div:first-child>.card:has(>.imgs .gal)>.imgs{grid-column:1;grid-row:1 / span 60;position:sticky;top:64px;margin:0}
+  body.emquiz.lay-compacto .card>.imgs .gal .galm>img{max-height:calc(100vh - 170px)}
+}
 /* aba Semana (build/semana.js) */
 .sm{display:flex;flex-direction:column;gap:14px}
 .sm .card{margin:0}
@@ -1337,6 +1362,13 @@ main:has(.nt.larga){max-width:100%}
   .nt-topo .b{padding:0;min-width:28px;min-height:28px}
   .nt-barra button{min-width:28px;min-height:28px;padding:0 4px}
 }
+
+/* 1.92.0: computador — barra das Notas com respiro (nao encosta no cabecalho nem no texto ao rolar) e sombra leve quando fixa */
+@media(min-width:601px){
+  body .nt-topo{padding:6px 0;margin-bottom:10px;gap:6px;box-shadow:0 10px 12px -14px rgba(0,0,0,.35)}
+  body .nt-topo .b,body .nt-topo .nt-inicio,body .nt-topo .nt-busca-bt,body .nt-barra button{min-height:34px;min-width:34px}
+}
+.nt-barra button svg.nt-ic{display:block;width:18px;height:18px}
 /* 1.89.0: seletor em cascata "Selecionar temas" (Estudar e Flashcards) */
 .cas{position:relative;display:inline-block}
 .cas-fundo{display:none}
@@ -1627,7 +1659,7 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 .marcos{display:flex;flex-wrap:wrap;gap:8px}.marco{font:600 .82rem var(--fb);border:1px dashed var(--bd);border-radius:99px;padding:5px 12px;color:var(--mut)}.marco.on{border:1px solid color-mix(in srgb,var(--warn) 60%,var(--bd));color:var(--tx);background:color-mix(in srgb,var(--warn) 14%,var(--card))}.marco.on{}
 .pnw{border:1px dashed color-mix(in srgb,var(--pri) 45%,var(--bd));border-radius:16px;padding:8px;margin-bottom:14px}.pnw .card{margin-bottom:0}.pnbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 6px 8px}.pnbar span{display:flex;gap:6px}.pnbar button{padding:5px 12px;font-size:.82rem}.pnc{pointer-events:none;opacity:.85;max-height:150px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
 </style>
-<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.8.1</small></div>
+<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.9.0</small></div>
 <div class="hr"><button type="button" id="rd_sync" onclick="rdSyncAbre()" aria-live="polite">Aguardando</button><span id="sync" class="local" onclick="rdSyncAbre()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();rdSyncAbre()}" role="button" tabindex="0"><i></i><span>Local</span></span><button type="button" id="of_btn" class="tg of-btn" onclick="ofAlterna()" title="Baixar offline · calculando…" aria-label="Baixar offline" aria-pressed="false" data-estado="off"></button><button class="tg" id="tg" onclick="ciclaTema()"></button><button type="button" class="tg cfg-ic" id="cfg_btn" onclick="go('config')" title="Configurações" aria-label="Configurações"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></div>
 <div class="rd-topo"><button type="button" id="rd_aviso" class="rd-erro" onclick="rdPerdasAbre()" hidden></button></div><nav id="nav"></nav><div id="rd_faixa" class="rd-faixa" role="alert" hidden></div></header>
 <main id="app"></main>
@@ -1635,5 +1667,5 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 <script src="vendor/tiptap.js"></script>
 <div id="zoom" hidden><div id="zbar"><button onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><span id="zinfo"></span><button onclick="zStep(1)" aria-label="Próxima imagem">›</button><button onclick="zScale(1/1.4)" aria-label="Diminuir">−</button><button onclick="zScale(1.4)" aria-label="Aumentar">+</button><button onclick="zFit()">Ajustar</button><button onclick="zClose()">Fechar</button></div><div id="zst"><button type="button" class="znav zprev" onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><img id="zimg" alt="" draggable="false"><button type="button" class="znav znext" onclick="zStep(1)" aria-label="Próxima imagem">›</button><div id="zcap" hidden></div></div></div>
 
-<script>window.BCBR_VERSAO="1.8.1"</script><script src="shim.js?v=1.8.1"></script>
+<script>window.BCBR_VERSAO="1.9.0"</script><script src="shim.js?v=1.9.0"></script>
 </body></html>
