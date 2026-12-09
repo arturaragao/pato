@@ -802,7 +802,7 @@ function ntImagem(){
       wrap.appendChild(img);
       // 1.2.0 (itens 18-19): as 3 primeiras imagens da página carregam já e com prioridade; enquanto carrega, bloco neutro com shimmer no tamanho (guardado) da imagem; se falhar, "tocar para tentar de novo"
       if(!ntImgT)ntImgT=setTimeout(()=>{ntImgN=0;ntImgT=0},400);   // as imagens de uma montagem nascem fora do DOM: conta as 3 primeiras por montagem
-      if(++ntImgN<=3){img.loading='eager';try{img.fetchPriority='high'}catch(x){}}
+      if(++ntImgN<=6){img.loading='eager';try{img.fetchPriority='high'}catch(x){}}
       const dims=()=>{try{return JSON.parse(localStorage.getItem('pato_imgdim')||'{}')}catch(x){return {}}};
       let tErro=0;
       const ok=()=>{
@@ -821,8 +821,11 @@ function ntImagem(){
       const pinta=n=>{
         const nome=ntNomeImg(n.attrs.src);
         wrap.dataset.img=nome;
-        img.src=(nome&&window.BCBR?.imgPronta?.(nome))||n.attrs.src||'';
-        if(!(img.complete&&img.naturalWidth)){const dm=nome&&dims()[nome];if(dm)wrap.style.aspectRatio=dm[0]+'/'+dm[1];wrap.classList.add('carregando');wrap.classList.remove('erro')}
+        const srcN=(nome&&window.BCBR?.imgPronta?.(nome))||n.attrs.src||'';
+        const dm=nome&&dims()[nome];if(dm)wrap.style.aspectRatio=dm[0]+'/'+dm[1];
+        wrap.classList.add('carregando');wrap.classList.remove('erro');
+        img.src=srcN;
+        if(img.complete&&img.naturalWidth)ok();
         wrap.style.width=n.attrs.largura?n.attrs.largura+'%':'';
         img.style.width=n.attrs.largura?'100%':'';
         const env=!!(nome&&NT_IMG_ENVIANDO.has(nome));

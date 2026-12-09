@@ -1,6 +1,6 @@
 /* Notas 1.39.0 — uma página estilo Notion (Tiptap): sem cartões, texto corrido, toggles, listas, imagens */
 /* 1.41: texto bem mais largo (a aba Notas ocupa quase toda a largura; antes 820 px) */
-main:has(.nt){max-width:min(1560px,100%)}
+main:has(.nt){max-width:min(1560px,100%);padding-top:0}
 html:has(.nt){scrollbar-gutter:stable}
 .nt{max-width:none;margin:0;padding:0 0 120px}
 .nt-topo{position:sticky;top:var(--nt-top,0px);z-index:4;display:flex;align-items:center;gap:8px;padding:6px 0;margin-bottom:6px;background:var(--bg);border-bottom:1px solid var(--bd)}
