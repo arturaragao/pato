@@ -95,6 +95,7 @@ function ntSalvaDoc(c=NT){   // c: contexto do editor (NT = página principal; N
   ntLembSincroniza(ant,blocos);
   c.paginaDados={...c.paginaDados,doc:{v:1,blocos},atualizado:ntAgora()};
   c.shown=blocos;SyncNotas.salvarPagina(c.paginaDados);
+  if(c.pagina)NT._atlasPgCache?.set(c.pagina,c.paginaDados);
   if(NT.atlas&&NT._atlasMod?.atualizarAtlasVivo)NT._atlasMod.atualizarAtlasVivo();
 }
 function ntTituloAuto(el){
@@ -2223,7 +2224,9 @@ function ntAplicaNoEditor(c,alvo,local=false){   // local: restauração do hist
   if(tr.docChanged)ed.view.dispatch(local?tr:tr.setMeta('addToHistory',false).setMeta('ntRemoto',true));
 }
 async function ntSincroniza(){
-  ntLateralPinta();ntPeekSincroniza();if(!NT.pagina||NT.carregando)return;
+  ntLateralPinta();ntPeekSincroniza();
+  if(NT.atlas&&NT._atlasMod?.atualizarAtlasVivo)NT._atlasMod.atualizarAtlasVivo();
+  if(!NT.pagina||NT.carregando)return;
   const id=NT.pagina;
   try{const p=await SyncNotas.abrirPagina(id);if(NT.pagina!==id||NT.sujo)return;
     NT.paginaDados=p;ntAplicaLargura();
@@ -2532,7 +2535,12 @@ function ntAtlasEditorDesmonta(key){
   NT._atlasEdAtivo=null;
   const sl=document.getElementById('nt_barra');if(sl&&NT.atlas)sl.replaceChildren();
 }
-function ntAtlasDesmonta(){ntAtlasEditorDesmonta();NT._atlasPgCache?.clear();NT._atlasRaiz=null;try{NT._atlasMod?.desmontarAtlasVivo?.()}catch(e){}}
+function ntAtlasDesmonta(){
+  const tinhaSujo=!!(NT._atlasEds&&[...NT._atlasEds.values()].some(c=>c?.ed&&c.sujo));
+  ntAtlasEditorDesmonta();
+  if(tinhaSujo)SyncNotas.enviar?.().catch?.(()=>{});
+  NT._atlasPgCache?.clear();NT._atlasRaiz=null;try{NT._atlasMod?.desmontarAtlasVivo?.()}catch(e){}
+}
 async function ntAtlasMonta(){
   const raiz=document.getElementById('nt_raiz');if(!raiz||!NT.atlas||NT._atlasRaiz===raiz)return;
   ntAtlasEditorDesmonta();
@@ -2540,12 +2548,17 @@ async function ntAtlasMonta(){
   if(!NT._atlasEds)NT._atlasEds=new Map();
   if(!NT._atlasPgCache)NT._atlasPgCache=new Map();
   try{
+    if(!SyncNotas.estado?.().indiceConhecido||!ntPaginasMeta().length){
+      await SyncNotas.listarPaginasCache?.();
+      if(!ntPaginasMeta().length)await SyncNotas.listarPaginas();
+      if(!NT.atlas||!raiz.isConnected)return;
+    }
     const mod=NT._atlasMod||(NT._atlasMod=await import('./atlas/atlas-app.js?v='+encodeURIComponent(window.BCBR_VERSAO||'1')));
     if(!NT.atlas||!raiz.isConnected)return;
     await mod.montarAtlasVivo(raiz,{
       listarPaginas:()=>ntPaginasMeta(),
       listarPastas:()=>ntPastas(),
-      abrirPagina:async id=>{let p=await SyncNotas.abrirPaginaCache?.(id);if(!p){await SyncNotas.listarPaginas();p=await SyncNotas.abrirPagina(id)}if(p)NT._atlasPgCache.set(id,p);return p},
+      abrirPagina:async id=>{let p=null;try{p=await SyncNotas.abrirPagina(id)}catch(e){p=await SyncNotas.abrirPaginaCache?.(id)}if(p)NT._atlasPgCache.set(id,p);return p},
       abrirNoPeek:(id)=>ntPeekAbre(id),
       abrirPaginaInteira:(id)=>ntPainelAbre(id),
       lerConfig:()=>SM.d?.notasAtlas||null,
@@ -2557,9 +2570,8 @@ async function ntAtlasMonta(){
       desmontarEditorBloco:(key)=>ntAtlasEditorDesmonta(key),
       salvarTituloBloco:async(aulaId,blocoId,novoTexto)=>{
         const txt=String(novoTexto||'').trim();if(!txt)return false;
-        let pg=NT._atlasPgCache?.get(aulaId)||await SyncNotas.abrirPaginaCache?.(aulaId);
+        let pg=await SyncNotas.abrirPaginaCache?.(aulaId)||NT._atlasPgCache?.get(aulaId);
         if(!pg){await SyncNotas.listarPaginas();pg=await SyncNotas.abrirPagina(aulaId)}
-        pg=NT._atlasPgCache?.get(aulaId)||pg;
         if(!pg)return false;
         const idx=(pg.doc?.blocos||[]).findIndex(b=>b.id===blocoId);if(idx<0)return false;
         const agora=ntAgora(),blocos=[...(pg.doc?.blocos||[])],b0=blocos[idx],det=b0.conteudo;
@@ -2576,9 +2588,8 @@ async function ntAtlasMonta(){
         if(!hostEl||!hostEl.isConnected)return;
         const key=aulaId+'::'+blocoId;
         ntAtlasEditorDesmonta(key);
-        let pg=NT._atlasPgCache?.get(aulaId)||await SyncNotas.abrirPaginaCache?.(aulaId);
+        let pg=await SyncNotas.abrirPaginaCache?.(aulaId)||NT._atlasPgCache?.get(aulaId);
         if(!pg){await SyncNotas.listarPaginas();pg=await SyncNotas.abrirPagina(aulaId)}
-        pg=NT._atlasPgCache?.get(aulaId)||pg;
         if(!NT.atlas||!hostEl.isConnected||hostEl.dataset.atlMontado!=='1')return;
         if(!pg)return;
         NT._atlasPgCache?.set(aulaId,pg);
@@ -2630,6 +2641,7 @@ async function ntAtlasMonta(){
         if(sl&&!sl.firstElementChild)ativaBarra();
       },
     });
+    (async()=>{try{await SyncNotas.listarPaginas();if(NT.atlas&&NT._atlasMod?.atualizarAtlasVivo)NT._atlasMod.atualizarAtlasVivo()}catch(e){}})();
   }catch(e){
     if(raiz.isConnected)raiz.innerHTML=`<div class="card"><p class="mut">Erro ao carregar Atlas: ${esc(e.message)}</p></div>`;
   }
@@ -2770,6 +2782,7 @@ function ntPeekDesmonta(semHist){
   if(c.buscaEl)try{ntBuscaFecha(c)}catch(e){}
   try{c.ed?.destroy()}catch(e){}
   c.ed=null;c.barra?.remove();c.ov?.remove();NP=null;
+  if(NT.atlas&&NT._atlasMod?.atualizarAtlasVivo)NT._atlasMod.atualizarAtlasVivo();
   if(!semHist&&c.hist&&typeof history!=='undefined'&&history.state?.ntPeek){ntPeekVoltou=true;history.back()}
 }
 function ntPeekFecha(){ntPeekDesmonta(false)}

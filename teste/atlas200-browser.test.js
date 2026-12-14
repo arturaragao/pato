@@ -131,4 +131,20 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
     return JSON.stringify(pg.doc.blocos[0].conteudo.content[0]).includes('Carcinoma Ductal Atualizado');
   })()`);
   assert.equal(titSalvo, true, 'título editado por hold-to-edit foi salvo na aula original do Pato');
+
+  // 7. Ciclo bidirecional completo: Atlas -> Aula original -> editar na Aula -> voltar ao Atlas -> conferir
+  await ev("ntPainelAbre('acc_mama')");
+  await ate("NT.pagina === 'acc_mama' && !!NT.ed && !NT.carregando");
+  const temDoAtlasNaAula = await ev("JSON.stringify(NT.ed.getJSON()).includes('Auto-salvo Pato 2.0')");
+  assert.equal(temDoAtlasNaAula, true, 'alteração feita no Atlas apareceu na aula original do Pato');
+  await ev("NT.ed.chain().focus('end').insertContent({ type: 'paragraph', content: [{ type: 'text', text: 'Vindo da aula Pato 2.1.1' }] }).run()");
+  await ev("ntSalvaDoc()");
+  await ev("ntAtlasAbre('Mama')");
+  await ate("NT.atlas === true && !!document.querySelector('.atl-tgl-topico')");
+  await ev("ntSincroniza()");
+  await ev("document.querySelector('.atl-tgl-pilar').open = true");
+  await ev("(() => { const t = document.querySelector('.atl-tgl-topico'); t.open = true; t.dispatchEvent(new Event('toggle')); })()");
+  await ate("NT._atlasEds && NT._atlasEds.size >= 1 && !!document.querySelector('.atl-ed-host .ProseMirror')");
+  const temDaAulaNoAtlas = await ev("JSON.stringify([...NT._atlasEds.values()][0].ed.getJSON()).includes('Vindo da aula Pato 2.1.1')");
+  assert.equal(temDaAulaNoAtlas, true, 'alteração feita na aula apareceu no Atlas do Pato');
 });
