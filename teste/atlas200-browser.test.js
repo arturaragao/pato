@@ -58,6 +58,18 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   // 2. Abre Atlas Completo
   await ev("document.querySelector('#nt_lat [data-pg=\"atlas-vivo\"] a').click()");
   await ate("NT.atlas === true && !!document.querySelector('.atl-tgl-area')");
+  const uiPato = await ev(`(() => ({
+    h1: document.querySelector('.atl-h1')?.textContent.trim(),
+    semBuscaEContadores: !document.querySelector('#atl_busca') && !document.querySelector('.atl-meta-lin') && !document.querySelector('.atl-count')
+  }))()`);
+  assert.equal(uiPato.h1, 'Atlas');
+  assert.equal(uiPato.semBuscaEContadores, true, 'sem #atl_busca, .atl-meta-lin e .atl-count');
+
+  // Testa Ctrl+F integrado no Atlas do Pato
+  await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))");
+  await ate("!!document.querySelector('.nt-busca .nt-busca-in')");
+  await ev("document.querySelector('.nt-busca .nt-busca-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await ate("!document.querySelector('.nt-busca')");
 
   // Arrasta 1ª área para depois da 2ª
   const ordAntes = await ev("[...document.querySelectorAll('.atl-tgl-area')].map(e => e.dataset.ordId)");
