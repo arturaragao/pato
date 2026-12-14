@@ -79,11 +79,22 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   assert.notEqual(uiPato.sumMarkBg, '', 'marca-texto no título do tópico renderiza no Atlas do Pato');
   assert.notEqual(uiPato.sumMarkBg, 'rgba(0, 0, 0, 0)', 'marca-texto no título não é transparente');
 
-  // Testa Ctrl+F integrado no Atlas do Pato
+  // Testa Ctrl+F integrado no Atlas do Pato (destaca trecho exato no título e no corpo, limpa no Esc)
   await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))");
   await ate("!!document.querySelector('.nt-busca .nt-busca-in')");
+  await ev("(() => { const i = document.querySelector('.nt-busca .nt-busca-in'); i.value = 'Ductal'; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  await ate("document.querySelector('.nt-busca .nt-busca-n')?.textContent.trim() === '1/1'");
+  const hitTitPato = await ev("document.querySelector('.atl-sum-txt .nt-busca-hit.atual')?.textContent");
+  assert.equal(hitTitPato, 'Ductal', 'Ctrl+F no Pato destaca exatamente o trecho no título');
+
+  await ev("(() => { const i = document.querySelector('.nt-busca .nt-busca-in'); i.value = 'estromal'; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  await ate("document.querySelector('.nt-busca .nt-busca-n')?.textContent.trim() === '1/1' && !!document.querySelector('.atl-ed-host .ProseMirror .nt-busca-hit.atual')");
+  const hitCorpoPato = await ev("document.querySelector('.atl-ed-host .ProseMirror .nt-busca-hit.atual')?.textContent");
+  assert.equal(hitCorpoPato, 'estromal', 'Ctrl+F no Pato destaca exatamente o trecho no corpo do tópico');
+
   await ev("document.querySelector('.nt-busca .nt-busca-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
   await ate("!document.querySelector('.nt-busca')");
+  assert.equal(await ev("document.querySelectorAll('.nt-busca-hit').length"), 0, 'Esc limpa todos os destaques no Pato');
 
   // Arrasta 1ª área para depois da 2ª
   const ordAntes = await ev("[...document.querySelectorAll('.atl-tgl-area')].map(e => e.dataset.ordId)");
@@ -104,6 +115,14 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   // 3. Clica em Mama na lateral -> foca em Mama
   await ev("document.querySelector('#nt_lat [data-atlas-area=\"Mama\"] a').click()");
   await ate("document.querySelector('.atl-h1')?.textContent.trim() === 'Mama'");
+
+  // Ctrl+F na página focada da área no Pato
+  await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))");
+  await ate("!!document.querySelector('.nt-busca .nt-busca-in')");
+  await ev("(() => { const i = document.querySelector('.nt-busca .nt-busca-in'); i.value = 'estromal'; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  await ate("document.querySelector('.nt-busca .nt-busca-n')?.textContent.trim() === '1/1' && !!document.querySelector('.atl-ed-host .ProseMirror .nt-busca-hit.atual')");
+  await ev("document.querySelector('.nt-busca .nt-busca-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await ate("!document.querySelector('.nt-busca')");
 
   // 4. Abre pilar e tópico -> editor vivo sem Editar/Concluir, barra em #nt_barra, auto-save em acc_mama
   await ev("document.querySelector('.atl-tgl-pilar').open = true");
