@@ -35,7 +35,7 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
       {
         type: 'details',
         content: [
-          { type: 'detailsSummary', content: [{ type: 'text', text: 'Carcinoma ' }, { type: 'text', text: 'Ductal', marks: [{ type: 'bold' }] }, { type: 'text', text: ' Invasivo' }] },
+          { type: 'detailsSummary', content: [{ type: 'text', text: 'Carcinoma ' }, { type: 'text', text: 'Ductal', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { backgroundColor: 'var(--ntb-amarelo)' } }] }, { type: 'text', text: ' Invasivo' }] },
           { type: 'detailsContent', content: [${JSON.stringify(tg('Invasão estromal', img))}] }
         ]
       }
@@ -58,12 +58,26 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   // 2. Abre Atlas Completo
   await ev("document.querySelector('#nt_lat [data-pg=\"atlas-vivo\"] a').click()");
   await ate("NT.atlas === true && !!document.querySelector('.atl-tgl-area')");
-  const uiPato = await ev(`(() => ({
-    h1: document.querySelector('.atl-h1')?.textContent.trim(),
-    semBuscaEContadores: !document.querySelector('#atl_busca') && !document.querySelector('.atl-meta-lin') && !document.querySelector('.atl-count')
-  }))()`);
+  const uiPato = await ev(`(() => {
+    const headEl = document.querySelector('.atl-head');
+    const headCs = headEl ? getComputedStyle(headEl) : null;
+    const sum = [...document.querySelectorAll('.atl-tgl-topico > summary')].find(s => s.textContent.includes('Ductal'));
+    const sumMark = sum?.querySelector('.atl-sum-txt span');
+    const sumMarkBg = sumMark ? getComputedStyle(sumMark).backgroundColor : '';
+    return {
+      h1: document.querySelector('.atl-h1')?.textContent.trim(),
+      semBuscaEContadores: !document.querySelector('#atl_busca') && !document.querySelector('.atl-meta-lin') && !document.querySelector('.atl-count'),
+      headMarginTop: headCs?.marginTop,
+      headPaddingLeft: headCs?.paddingLeft,
+      sumMarkBg
+    };
+  })()`);
   assert.equal(uiPato.h1, 'Atlas');
   assert.equal(uiPato.semBuscaEContadores, true, 'sem #atl_busca, .atl-meta-lin e .atl-count');
+  assert.equal(uiPato.headMarginTop, '88px', 'título do Atlas alinhado verticalmente com .nt-titulo-wrap');
+  assert.equal(uiPato.headPaddingLeft, '30px', 'título do Atlas alinhado à esquerda com .nt-titulo-wrap');
+  assert.notEqual(uiPato.sumMarkBg, '', 'marca-texto no título do tópico renderiza no Atlas do Pato');
+  assert.notEqual(uiPato.sumMarkBg, 'rgba(0, 0, 0, 0)', 'marca-texto no título não é transparente');
 
   // Testa Ctrl+F integrado no Atlas do Pato
   await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))");
@@ -95,15 +109,16 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   await ev("document.querySelector('.atl-tgl-pilar').open = true");
   await ev("(() => { const t = document.querySelector('.atl-tgl-topico'); t.open = true; t.dispatchEvent(new Event('toggle')); })()");
   await ate("NT._atlasEds && NT._atlasEds.size >= 1 && !!document.querySelector('.atl-ed-host .ProseMirror')");
-  await ev("(() => { const ed = [...NT._atlasEds.values()][0].ed; ed.chain().focus().insertContent({ type: 'paragraph', content: [{ type: 'text', text: 'Auto-salvo Pato 2.0' }] }).run(); })()");
+  await ev("(() => { const ed = [...NT._atlasEds.values()][0].ed; ed.chain().focus().insertContent({ type: 'paragraph', content: [{ type: 'text', text: 'Auto-salvo Pato 2.0', marks: [{ type: 'textStyle', attrs: { backgroundColor: 'var(--ntb-amarelo)' } }] }] }).run(); })()");
   await ate("!!document.querySelector('#nt_barra .nt-barra')");
   await espera(1100);
 
   const salvoOrig = await ev(`(async () => {
     const pg = await SyncNotas.abrirPaginaCache('acc_mama');
-    return JSON.stringify(pg.doc.blocos).includes('Auto-salvo Pato 2.0');
+    const s = JSON.stringify(pg.doc.blocos);
+    return s.includes('Auto-salvo Pato 2.0') && s.includes('--ntb-amarelo');
   })()`);
-  assert.equal(salvoOrig, true, 'edição inline auto-salva na página original do Pato');
+  assert.equal(salvoOrig, true, 'edição inline com marca-texto auto-salva na página original do Pato');
 
   // 5. Foto 2: fechar toggle interno dentro do editor não trava minHeight
   await ev("document.querySelector('.atl-ed-host .nt-seta').click()");
@@ -137,7 +152,7 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   await ate("NT.pagina === 'acc_mama' && !!NT.ed && !NT.carregando");
   const temDoAtlasNaAula = await ev("JSON.stringify(NT.ed.getJSON()).includes('Auto-salvo Pato 2.0')");
   assert.equal(temDoAtlasNaAula, true, 'alteração feita no Atlas apareceu na aula original do Pato');
-  await ev("NT.ed.chain().focus('end').insertContent({ type: 'paragraph', content: [{ type: 'text', text: 'Vindo da aula Pato 2.1.1' }] }).run()");
+  await ev("NT.ed.chain().focus('end').insertContent({ type: 'paragraph', content: [{ type: 'text', text: 'Vindo da aula Pato 2.1.2', marks: [{ type: 'textStyle', attrs: { backgroundColor: 'var(--ntb-verde)' } }] }] }).run()");
   await ev("ntSalvaDoc()");
   await ev("ntAtlasAbre('Mama')");
   await ate("NT.atlas === true && !!document.querySelector('.atl-tgl-topico')");
@@ -145,6 +160,6 @@ test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e 
   await ev("document.querySelector('.atl-tgl-pilar').open = true");
   await ev("(() => { const t = document.querySelector('.atl-tgl-topico'); t.open = true; t.dispatchEvent(new Event('toggle')); })()");
   await ate("NT._atlasEds && NT._atlasEds.size >= 1 && !!document.querySelector('.atl-ed-host .ProseMirror')");
-  const temDaAulaNoAtlas = await ev("JSON.stringify([...NT._atlasEds.values()][0].ed.getJSON()).includes('Vindo da aula Pato 2.1.1')");
-  assert.equal(temDaAulaNoAtlas, true, 'alteração feita na aula apareceu no Atlas do Pato');
+  const temDaAulaNoAtlas = await ev("(() => { const s = JSON.stringify([...NT._atlasEds.values()][0].ed.getJSON()); return s.includes('Vindo da aula Pato 2.1.2') && s.includes('--ntb-verde'); })()");
+  assert.equal(temDaAulaNoAtlas, true, 'alteração com marca-texto feita na aula apareceu no Atlas do Pato');
 });
