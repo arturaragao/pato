@@ -54,7 +54,7 @@ for(let k=inicio;k<linhas.length;k++){
   throw Error('Instrução da receita não suportada: '+l);
 }
 const gravar=(p,s)=>fs.writeFileSync(path.join(raiz,p),s,'utf8');
-gravar('app.js',`// Banco CBR app ${versao} — gerado por build/montar.py a partir do artefato (não editar à mão)\n`+js);
+gravar('app.js',`// Pato app ${versao} — gerado por build/montar.py a partir do artefato (não editar à mão)\n`+js);
 const css=[...receita.match(/^css = (.+)$/m)[1].matchAll(/\{R\}\/([^"\n]+)"/g)].map(m=>ler(m[1])).join('');
 const pwa='<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#221f2b" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#6f5aa8" media="(prefers-color-scheme: light)"><meta name="apple-mobile-web-app-capable" content="yes">';
 head=head.replace('<style>',pwa+'<style>').replace('</style>',css+'</style>');

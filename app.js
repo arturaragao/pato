@@ -1,4 +1,4 @@
-// Banco CBR app 1.9.5 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.0.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -2864,10 +2864,11 @@ function ntNotaParaBloco(n){
     {type:'detailsSummary',...(String(n.titulo||'').trim()?{content:ntTxt(String(n.titulo).trim())}:{})},
     {type:'detailsContent',content:cont.length?cont:[ntPar('')]}]}};
 }
-function ntAntes(){if(NT.ed&&NT.sujo)ntSalvaDoc();ntTituloSalva();if(NP)ntPeekAntes(NP)}
+function ntAntes(){if(NT.ed&&NT.sujo)ntSalvaDoc();ntTituloSalva();if(NP)ntPeekAntes(NP);if(NT._atlasEds)for(const c of NT._atlasEds.values())if(c?.ed&&c.sujo)c._salvaBloco?.()}
 function ntTemPendentes(){return (SyncNotas.resumo?SyncNotas.resumo():SyncNotas.estado()).pendentes>0}
 function ntSync(){return SyncNotas.enviar()}
-function ntSalvaDoc(c=NT){   // c: contexto do editor (NT = página principal; NP = painel flutuante)
+function ntSalvaDoc(c=NT){   // c: contexto do editor (NT = página principal; NP = painel flutuante; mini = Atlas inline)
+  if(c._salvaBloco){c._salvaBloco();return}
   clearTimeout(c.timer);c.timer=0;
   if(c.idleId&&typeof cancelIdleCallback==='function'){cancelIdleCallback(c.idleId);c.idleId=0}
   if(!c.ed||!c.paginaDados)return;
@@ -2877,6 +2878,7 @@ function ntSalvaDoc(c=NT){   // c: contexto do editor (NT = página principal; N
   ntLembSincroniza(ant,blocos);
   c.paginaDados={...c.paginaDados,doc:{v:1,blocos},atualizado:ntAgora()};
   c.shown=blocos;SyncNotas.salvarPagina(c.paginaDados);
+  if(NT.atlas&&NT._atlasMod?.atualizarAtlasVivo)NT._atlasMod.atualizarAtlasVivo();
 }
 function ntTituloAuto(el){
   if(!el)return;
@@ -2894,14 +2896,48 @@ let ntAbertosCache=null;
 function ntAbertosLer(){if(ntAbertosCache)return ntAbertosCache;try{return ntAbertosCache=new Set(JSON.parse(localStorage.getItem(NT_ABERTOS)||'[]'))}catch(e){return ntAbertosCache=new Set()}}
 function ntAbertosGrava(s){ntAbertosCache=s;try{localStorage.setItem(NT_ABERTOS,JSON.stringify([...s]))}catch(e){}}
 if(typeof window!=='undefined')window.addEventListener('storage',e=>{if(e.key===NT_ABERTOS)ntAbertosCache=null});
-function ntAberto(id){return !!id&&ntAbertosLer().has(id)}
-function ntAbertoSalva(id,aberto){if(!id)return;const s=ntAbertosLer();aberto?s.add(id):s.delete(id);ntAbertosGrava(s)}
+function ntEhToggleImg(node){
+  if(!node||node.type?.name!=='details'||node.childCount!==2)return false;
+  const cont=node.lastChild;
+  if(!cont||cont.childCount===0)return false;
+  let temImg=false;
+  for(let i=0;i<cont.childCount;i++){
+    const ch=cont.child(i);
+    if(ch.type?.name==='details')return false;
+    if(ch.type?.name==='image')temImg=true;
+  }
+  return temImg;
+}
+function ntEhToggleImgJson(n){
+  if(!n||n.type!=='details'||!Array.isArray(n.content)||n.content.length!==2)return false;
+  const c=n.content[1]?.content||[];
+  if(!c.length)return false;
+  let temImg=false;
+  for(const f of c){
+    if(f?.type==='details')return false;
+    if(f?.type==='image')temImg=true;
+  }
+  return temImg;
+}
+function ntAberto(id,padraoAberto=false){
+  if(!id)return false;
+  const s=ntAbertosLer();
+  if(padraoAberto)return !s.has('!'+id);
+  return s.has(id);
+}
+function ntAbertoSalva(id,aberto,padraoAberto=false){
+  if(!id)return;
+  const s=ntAbertosLer();
+  if(aberto){s.add(id);s.delete('!'+id)}
+  else{s.delete(id);if(padraoAberto)s.add('!'+id);else s.delete('!'+id)}
+  ntAbertosGrava(s);
+}
 function ntPoeAberto(dom,aberto,semLazy){if(aberto&&!semLazy)ntLazyDom(dom);dom.classList.toggle('is-open',aberto);dom.querySelector(':scope>button')?.setAttribute('aria-expanded',String(aberto))}
 // 1.53: abrir/fechar à mão mantém o toggle onde está na tela. Ao fechar, o editor guarda a altura que tinha (min-height até a próxima edição) para a página
 // não encolher e subir sozinha no fim da rolagem; o resto (altura mudando acima) é compensado pela diferença de `top`.
 function ntAbreFixo(dom,aberto){
   const el=dom.closest('.ProseMirror')?.parentElement,antes=dom.getBoundingClientRect().top;
-  if(el&&!aberto)el.style.minHeight=el.offsetHeight+'px';
+  if(el&&!aberto&&!el.closest('.atl-ed-host'))el.style.minHeight=el.offsetHeight+'px';
   ntPoeAberto(dom,aberto);
   const d=dom.getBoundingClientRect().top-antes;if(d)window.scrollBy(0,d);
 }
@@ -2912,12 +2948,12 @@ function ntTodosNo(c){
   const abrir=!(ds.length&&ds.every(d=>d.classList.contains('is-open')));
   if(abrir&&c.lazy?.size){ntLazyTudo(c);ds=[...c.el.querySelectorAll('[data-type="details"]')]}   // 1.79: abrir tudo = montar tudo
   ds.forEach(d=>ntPoeAberto(d,abrir));
-  const s=ntAbertosLer();ds.forEach(d=>{if(d.dataset.id)abrir?s.add(d.dataset.id):s.delete(d.dataset.id)});ntAbertosGrava(s);   // (só os desta página: os das outras guardam o seu)
+  const s=ntAbertosLer();ds.forEach(d=>{if(!d.dataset.id)return;const pImg=d.dataset.imgTgl==='1';if(abrir){s.add(d.dataset.id);s.delete('!'+d.dataset.id)}else{s.delete(d.dataset.id);if(pImg)s.add('!'+d.dataset.id);else s.delete('!'+d.dataset.id)}});ntAbertosGrava(s);   // (só os desta página: os das outras guardam o seu)
   return true;
 }
 function ntToggleCursor(c){
   const sel=c.ed.state.selection,$=sel.$from,n=sel.node;
-  const abre=(pos,no)=>{const dom=c.ed.view.nodeDOM(pos);if(dom instanceof Element){const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(no.attrs.id,a)}return true};
+  const abre=(pos,no)=>{const dom=c.ed.view.nodeDOM(pos);if(dom instanceof Element){const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(no.attrs.id,a,dom.dataset.imgTgl==='1')}return true};
   if(n?.type.name==='details')return abre(sel.from,n);
   for(let d=$.depth;d>=1;d--)if($.node(d).type.name==='details')return abre($.before(d),$.node(d));
   return false;
@@ -2937,7 +2973,7 @@ function ntLazyPoda(c,n,vistos){
   if(!n||!n.content)return n;
   if(n.type==='details'&&n.content.length===2){
     const id=n.attrs?.id,[sum,cont]=n.content;
-    if(id&&!vistos.has(id)&&cont?.type==='detailsContent'&&cont.content?.length&&!(cont.content.length===1&&!cont.content[0].content)&&!ntAberto(id)){
+    if(id&&!vistos.has(id)&&cont?.type==='detailsContent'&&cont.content?.length&&!(cont.content.length===1&&!cont.content[0].content)&&!ntAberto(id,ntEhToggleImgJson(n))){
       vistos.add(id);c.lazy.set(id,cont.content);
       return {...n,content:[sum,{...cont,content:[{type:'paragraph'}]}]};
     }
@@ -3323,9 +3359,16 @@ function ntPluginEnvio(){
     return set}},props:{decorations(s){return NT_PH().getState(s)}}});
 }
 const ntPhPos=(state,id)=>NT_PH().getState(state).find(undefined,undefined,s=>s.id===id)[0]?.from??null;
-// Onde entra a imagem: depois do bloco do cursor (ou no lugar dele, se for um parágrafo vazio).
-function ntPontoImagem(state,pos){
+// Onde entra a imagem: depois do bloco do cursor (ou dentro do toggle aberto, se estiver no título dele).
+function ntPontoImagem(state,pos,view){
   const $p=state.doc.resolve(Math.max(0,Math.min(pos,state.doc.content.size))),tipo=state.schema.nodes.image;
+  if($p.parent.type.name==='detailsSummary'){
+    const dDet=$p.depth-1,detPos=$p.before(dDet),det=$p.node(dDet);
+    if(view?.nodeDOM(detPos)?.classList?.contains('is-open')){
+      const cont=det.lastChild;
+      if(cont?.canReplaceWith(cont.childCount,cont.childCount,tipo))return detPos+1+det.firstChild.nodeSize+1+cont.content.size;
+    }
+  }
   for(let d=$p.depth;d>=1;d--){const pai=$p.node(d-1),i=$p.indexAfter(d-1);if(pai.canReplaceWith(i,i,tipo))return $p.after(d)}
   return state.doc.content.size;
 }
@@ -3496,7 +3539,7 @@ async function ntInsereImagem(arquivo,pos,c=NT){
   await ntImgSalvaCache(nome,blob);
   if(!c.ed)return;
   ntImgMarcaEnvio(nome,true);
-  const st=c.ed.state,p=ntPontoImagem(st,posAlvo),tr=st.tr;
+  const st=c.ed.state,p=ntPontoImagem(st,posAlvo,c.ed.view),tr=st.tr;
   const $p=st.doc.resolve(p);let emToggle=false;
   for(let d=$p.depth;d>0;d--)if($p.node(d).type.name==='details'){emToggle=true;break}
   const no=st.schema.nodes.image.create({src:'./img/'+nome,...(emToggle?{largura:100}:{})}),antes=tr.doc.resolve(p).nodeBefore;
@@ -3677,22 +3720,28 @@ function ntToggle(){
       const dom=document.createElement('div');dom.setAttribute('data-type','details');
       const tg=document.createElement('button');tg.type='button';tg.className='nt-seta';tg.setAttribute('aria-label','Abrir ou fechar o toggle');tg.textContent='▶';
       const conteudo=document.createElement('div');conteudo.className='nt-tgl-c';dom.append(tg,conteudo);
-      let id=node.attrs.id;const poe=()=>{if(id)dom.dataset.id=id;ntPoeAberto(dom,ntAberto(id),true)};poe();
+      let id=node.attrs.id,padrao=ntEhToggleImg(node);
+      const poe=()=>{if(id)dom.dataset.id=id;if(padrao)dom.dataset.imgTgl='1';else delete dom.dataset.imgTgl;ntPoeAberto(dom,ntAberto(id,padrao),true)};poe();
+      const alterna=()=>{
+        const focado=document.activeElement;
+        if(ntMovel()&&focado instanceof HTMLElement&&dom.closest('.ProseMirror')?.contains(focado))focado.blur();
+        const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(id,a,padrao);
+      };
+      tg.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
       tg.addEventListener('mousedown',e=>e.preventDefault());   // não rouba o foco do editor (teclado do celular não aparece)
-      tg.addEventListener('click',()=>{const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(id,a)});
-      // 1.2.0 (item 16): no celular, com o teclado fechado (leitura), tocar em qualquer ponto da linha do toggle abre/fecha; com o editor em foco o toque posiciona o cursor
-      // (como no Radio 1.86) tocar no TEXTO edita; abrir/fechar pelo triângulo (44 px) ou pela área vazia à direita do texto
+      tg.addEventListener('click',alterna);
       const linha=e=>{
         if(!ntMovel()||!(e.target instanceof Element))return false;
         const sm=e.target.closest('summary');if(!sm||e.target.closest('[data-type="details"]')!==dom)return false;
         const r=document.createRange();r.selectNodeContents(sm);const rs=[...r.getClientRects()].filter(x=>x.width>0),ult=rs[rs.length-1];
         return !ult||e.clientX>ult.right+6;
       };
+      dom.addEventListener('touchstart',e=>{if(linha(e))e.preventDefault()},{passive:false});
       dom.addEventListener('mousedown',e=>{if(linha(e))e.preventDefault()});
-      dom.addEventListener('click',e=>{if(linha(e)){const a=!dom.classList.contains('is-open');ntAbreFixo(dom,a);ntAbertoSalva(id,a)}});
+      dom.addEventListener('click',e=>{if(linha(e))alterna()});
       return {dom,contentDOM:conteudo,stopEvent:e=>(e.type==='mousedown'||e.type==='mouseup'||e.type==='click'||e.type==='touchstart'||e.type==='touchend')&&linha(e),
         ignoreMutation:m=>m.type==='selection'?false:tg.contains(m.target)||!dom.contains(m.target)||dom===m.target,
-        update(n){if(n.type!==node.type)return false;if(n.attrs.id!==id){id=n.attrs.id;poe()}return true}};
+        update(n){if(n.type!==node.type)return false;padrao=ntEhToggleImg(n);if(n.attrs.id!==id||padrao!==(dom.dataset.imgTgl==='1')){id=n.attrs.id;poe()}return true}};
     }},
   });
 }
@@ -3820,8 +3869,67 @@ function ntAtalhos(c){
     'Backspace':()=>ntToggleParaParagrafo(this.editor,true)||ntBackspaceNoToggle(this.editor),
     'Delete':()=>ntToggleParaParagrafo(this.editor,false),
     'Enter':()=>ntDivideToggle(this.editor),
+    'ArrowDown':()=>ntSetaBaixo(this.editor),
     'Mod-Alt-t':()=>ntTodosNo(c),'Mod-Enter':()=>ntToggleCursor(c),
     'Tab':()=>ntTab(this.editor,false),'Shift-Tab':()=>ntTab(this.editor,true)}}});
+}
+function ntSetaBaixo(ed){
+  if(document.querySelector('.nt-slash')||document.activeElement?.closest?.('.nt-busca'))return false;
+  const {state,view}=ed,s=state.selection,{$from}=s,doc=state.doc;
+  let emTab=false;for(let d=$from.depth;d>0;d--)if($from.node(d).type.name==='table'){emTab=true;break}
+  if(!s.empty||s.node||emTab)return false;
+  if(!view.endOfTextblock('down')){
+    if($from.parent.type.name==='detailsSummary'){
+      try{
+        const r=view.coordsAtPos(s.from),ini=$from.start(),fim=$from.end();
+        const hit=view.posAtCoords({left:r.left,top:r.bottom+4});
+        if(hit&&hit.pos>s.from&&hit.pos>=ini&&hit.pos<=fim){
+          view.dispatch(state.tr.setSelection(TT.pm.state.TextSelection.create(doc,hit.pos)).scrollIntoView());
+          return true;
+        }
+      }catch(x){}
+    }
+    return false;
+  }
+  let depois=$from.after();
+  if($from.parent.type.name==='detailsSummary'){
+    const dDet=$from.depth-1,detPos=$from.before(dDet);
+    if(!view.nodeDOM(detPos)?.classList?.contains('is-open'))depois=$from.after(dDet);
+  }
+  let destPos=null;
+  const achaProx=(pai,ini)=>{
+    for(let i=0;i<pai.childCount&&destPos==null;i++){
+      const ch=pai.child(i),pos=ini,fim=pos+ch.nodeSize;
+      ini=fim;
+      if(fim<=depois)continue;
+      if(ch.type.name==='details'){
+        if(ch.childCount>=1){
+          const sumPos=pos+1;
+          if(sumPos>=depois){destPos=sumPos;return}
+        }
+        if(destPos==null&&ch.childCount>=2&&view.nodeDOM(pos)?.classList?.contains('is-open'))achaProx(ch.lastChild,pos+1+ch.firstChild.nodeSize+1);
+        continue;
+      }
+      if(ch.isTextblock){if(pos>=depois)destPos=pos;return}
+      if(!ch.isAtom&&ch.content.size)achaProx(ch,pos+1);
+    }
+  };
+  achaProx(doc,0);
+  if(destPos==null)return false;
+  const destNode=doc.nodeAt(destPos);if(!destNode)return false;
+  const inicio=destPos+1,fim=destPos+destNode.nodeSize-1;
+  let alvo=inicio;
+  try{
+    const curX=view.coordsAtPos(s.from).left,r0=view.coordsAtPos(inicio);
+    const topLinha=r0.top+(r0.bottom-r0.top)/2;
+    const hit=view.posAtCoords({left:curX,top:topLinha});
+    if(hit&&hit.pos>=inicio&&hit.pos<=fim)alvo=hit.pos;
+  }catch(x){}
+  try{
+    const tr=state.tr.setSelection(TT.pm.state.TextSelection.create(doc,alvo)).scrollIntoView();
+    view.dispatch(tr);
+    return true;
+  }catch(x){return false}
 }
 function ntToggleParaParagrafo(ed,comTexto=false){
   const {state,view}=ed,s=state.selection,$=s.$from;
@@ -4027,24 +4135,625 @@ function ntBarraPinta(c){
   }
 }
 
-// ----- Alça ⋮⋮ (arrastar com mouse; clicar/tocar abre o menu Subir/Descer/Aninhar/Apagar) -----
+// ----- Alça ⋮⋮ (arrastar com mouse em qualquer linha/toggle/lista; clicar/tocar abre o menu) -----
+let NT_DRAG_BLOCO=null;
+const NT_ABA_ID='aba_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
+const NT_DRAG_MIME='application/x-pato-blocos';
+const NT_DRAG_ACK_LS='pato_notas_drag_ack';
+const NT_DRAG_PENDENTES=new Map();
+const NT_DRAG_CONSUMIDOS=new Set();
+const NT_DRAG_BC=(typeof BroadcastChannel==='function')?new BroadcastChannel('pato_notas_drag'):null;
+const NT_DRAG_ANINHO_PX=28;
+
+function ntBlocoDestHref(el){
+  const pl=el?.closest?.('.nt-plink[data-pagina]');
+  if(pl)return pl.dataset.pagina;
+  const a=el?.closest?.('a[href]');
+  if(!a)return null;
+  const b=ntBlocoHref(a.getAttribute('href'));
+  return b&&!b.b?b.p:null;
+}
+function ntLimpaAlvoToggle(){
+  if(typeof document==='undefined')return;
+  document.querySelectorAll('[data-type="details"].alvo-toggle').forEach(x=>x.classList.remove('alvo-toggle'));
+}
+function ntLimpaAlvoBloco(){
+  if(typeof document==='undefined')return;
+  document.querySelectorAll('.alvo-bloco').forEach(x=>x.classList.remove('alvo-bloco'));
+}
+function ntLimpaDropVisual(c){
+  ntLimpaAlvoToggle();
+  ntLimpaAlvoBloco();
+  for(const x of c?[c]:[NT,NP]){
+    if(!x)continue;
+    x.el?.classList.remove('nt-arrastando');
+    if(x.dropLinEl){x.dropLinEl.hidden=true;delete x.dropLinEl.dataset.label}
+  }
+}
+function ntPosDentroDeBsel(doc,bsel,pos){
+  if(!bsel?.length)return false;
+  if(bsel.includes(pos))return true;
+  return ntBselIntervalos(doc,bsel).some(r=>pos>=r.from&&pos<r.to);
+}
+function ntPosicoesArrasto(c,bloco){
+  if(!c?.ed||!bloco)return [];
+  const st=c.ed.state,doc=st.doc,g=ntBselPos(st);
+  if(ntPosDentroDeBsel(doc,g,bloco.pos))return [...g];
+  const sel=st.selection;
+  if(!sel.empty&&sel instanceof TT.pm.state.TextSelection){
+    const encontrados=[];
+    const coleta=(pai,ini,desde=0)=>{
+      pai.forEach((n,off,idx)=>{
+        if(idx<desde)return;
+        const p=ini+off,fim=p+n.nodeSize;
+        if(fim<=sel.from||p>=sel.to)return;
+        if(NT_LISTAS.includes(n.type.name)){coleta(n,p+1);return}
+        if(p>=sel.from-1&&fim<=sel.to+1)encontrados.push(p);
+        else if(n.type.name==='details'&&n.childCount===2){
+          const sumFim=p+1+n.firstChild.nodeSize;
+          if(sel.from<sumFim&&sel.to>p)encontrados.push(p);
+          else coleta(n.lastChild,sumFim+1);
+        }else if(ntEhItem(n)){
+          if(n.firstChild?.type.name==='details'&&n.firstChild.childCount===2){
+            const det=n.firstChild,sumFim=p+2+det.firstChild.nodeSize;
+            if(sel.from<sumFim&&sel.to>p)encontrados.push(p);
+            else{coleta(det.lastChild,sumFim+1);coleta(n,p+1,1)}
+          }else{
+            const p0Fim=p+1+n.firstChild.nodeSize;
+            if(sel.from<p0Fim&&sel.to>p)encontrados.push(p);
+            else coleta(n,p+1,1);
+          }
+        }else if(!n.isTextblock&&!n.isAtom&&n.content.size){
+          coleta(n,p+1);
+        }else encontrados.push(p);
+      });
+    };
+    coleta(doc,0);
+    if(encontrados.length>=2&&ntPosDentroDeBsel(doc,encontrados,bloco.pos))return encontrados;
+  }
+  return [bloco.pos];
+}
+function ntEhListaDeArrasto(doc,posicoes){
+  if(!posicoes?.length)return false;
+  return posicoes.every(p=>{const n=doc.nodeAt(p);return n&&ntEhItem(n)});
+}
+function ntNoDomRect(v,pos){
+  try{
+    const dom=v.nodeDOM(pos);
+    if(dom instanceof Element){
+      const r=dom.getBoundingClientRect();
+      if(r.width||r.height)return {dom,rect:r};
+    }
+  }catch(e){}
+  return null;
+}
+function ntBlocoSobCoords(v,e){
+  const pm=v.dom.getBoundingClientRect();
+  const x=Math.min(Math.max(e.clientX,pm.left+12),pm.right-4);
+  const y=e.clientY;
+  let res=null;
+  try{res=v.posAtCoords({left:x,top:y})}catch(err){res=null}
+  if(res){
+    const doc=v.state.doc,b=res.inside>=0?ntBlocoPos(doc,res.inside):ntBlocoEm(doc,res.pos);
+    if(b)return b;
+  }
+  let melhor=null,melhorDist=Infinity;
+  v.state.doc.forEach((n,pos)=>{
+    const info=ntNoDomRect(v,pos);if(!info)return;
+    const d=y<info.rect.top?info.rect.top-y:(y>info.rect.bottom?y-info.rect.bottom:0);
+    if(d<melhorDist){melhorDist=d;melhor={pos,node:n}}
+  });
+  return melhor;
+}
+function ntCalculaAlvoDrop(v,e,dragPosicoes,ehItensLista){
+  if(!v||!e)return null;
+  const doc=v.state.doc,rs=dragPosicoes?.length?ntBselIntervalos(doc,dragPosicoes):[];
+  const emOrigem=p=>rs.some(r=>p>=r.from&&p<r.to);
+  const plDom=e.target?.closest?.('.nt-plink[data-pagina], p.nt-p-link > a[href]');
+  if(plDom&&v.dom.contains(plDom)){
+    const destId=ntBlocoDestHref(plDom);
+    if(destId&&destId!==NT_PREL&&destId!==NT_LAUDOS&&destId!==NT_ATLAS){
+      const pr=plDom.getBoundingClientRect(),relY=(e.clientY-pr.top)/Math.max(1,pr.height);
+      const origC=NT_DRAG_BLOCO?.c;
+      if(relY>=0.25&&relY<=0.75&&(!origC||destId!==origC.pagina)){
+        return {tipo:'pagina',destId,dom:plDom.closest('.nt-plink, p.nt-p-link')||plDom};
+      }
+    }
+  }
+  const detDomHit=e.target?.closest?.('[data-type="details"]');
+  if(detDomHit&&v.dom.contains(detDomHit)){
+    const sum=detDomHit.querySelector(':scope > .nt-tgl-c > summary, :scope > .nt-tgl-c > [data-type="detailsSummary"]');
+    const emCab=!detDomHit.classList.contains('is-open')||e.target.closest?.('summary, [data-type="detailsSummary"], .nt-seta')?.closest?.('[data-type="details"]')===detDomHit;
+    if(emCab&&sum){
+      const sr=sum.getBoundingClientRect();
+      if(e.clientY>=sr.top-2&&e.clientY<=sr.bottom+2){
+        let detPos=null;
+        try{
+          const pDom=v.posAtDOM(sum,0),$p=doc.resolve(pDom);
+          for(let d=$p.depth;d>0;d--)if($p.node(d).type.name==='details'){detPos=$p.before(d);break}
+        }catch(x){detPos=null}
+        if(detPos!=null){
+          if(emOrigem(detPos))return null;
+          const detNode=doc.nodeAt(detPos),detIndent=detNode?.attrs?.indent||0;
+          const relY=(e.clientY-sr.top)/Math.max(1,sr.height);
+          const aberta=detDomHit.classList.contains('is-open');
+          if(relY<0.25)return {tipo:'bloco',modo:'antes',pos:detPos,indent:detIndent,rect:sr,label:''};
+          if(relY>0.75){
+            if(aberta)return {tipo:'toggle-inicio',pos:detPos,dom:detDomHit,rect:sr,label:'Início do toggle'};
+            if(e.clientX>=sr.left+NT_DRAG_ANINHO_PX)return {tipo:'toggle',pos:detPos,dom:detDomHit};
+            return {tipo:'bloco',modo:'depois',pos:detPos,indent:detIndent,rect:sr,label:''};
+          }
+          return {tipo:'toggle',pos:detPos,dom:detDomHit};
+        }
+      }
+    }
+  }
+  const b=ntBlocoSobCoords(v,e);
+  if(!b)return null;
+  if(emOrigem(b.pos))return null;
+  const info=ntNoDomRect(v,b.pos);
+  if(!info)return null;
+  const rect=info.rect;
+  const $b=doc.resolve(b.pos);
+  if(b.node.type.name==='details'){
+    const sum=info.dom.querySelector(':scope > .nt-tgl-c > summary, :scope > .nt-tgl-c > [data-type="detailsSummary"]');
+    const sr=sum?sum.getBoundingClientRect():rect;
+    const relY=(e.clientY-sr.top)/Math.max(1,sr.height);
+    const aberta=info.dom.classList.contains('is-open');
+    const detIndent=b.node.attrs?.indent||0;
+    if(relY<0.25)return {tipo:'bloco',modo:'antes',pos:b.pos,indent:detIndent,rect:sr,label:''};
+    if(relY<=0.75)return {tipo:'toggle',pos:b.pos,dom:info.dom};
+    if(aberta)return {tipo:'toggle-inicio',pos:b.pos,dom:info.dom,rect:sr,label:'Início do toggle'};
+    if(e.clientX>=sr.left+NT_DRAG_ANINHO_PX)return {tipo:'toggle',pos:b.pos,dom:info.dom};
+    return {tipo:'bloco',modo:'depois',pos:b.pos,indent:detIndent,rect:sr,label:''};
+  }
+  if(ntEhItem(b.node)){
+    let prim=null;try{prim=v.nodeDOM(b.pos+1)}catch(x){prim=null}
+    const pr=prim instanceof Element?prim.getBoundingClientRect():null;
+    const lr=(pr&&(pr.width||pr.height))?{left:rect.left,right:rect.right,top:pr.top,bottom:pr.bottom,width:rect.width,height:pr.height}:rect;
+    const relY=(e.clientY-lr.top)/Math.max(1,lr.height);
+    if(relY<0.30)return {tipo:'item',modo:'antes',pos:b.pos,rect:lr,label:''};
+    if(relY<=0.70||e.clientX>=lr.left+NT_DRAG_ANINHO_PX)return {tipo:'item',modo:'dentro',pos:b.pos,rect:lr,label:'Dentro'};
+    let dLista=$b.depth;
+    while(dLista>1&&!NT_PAIS.has($b.node(dLista-1).type.name))dLista--;
+    const listaPos=$b.before(dLista),listaNode=$b.node(dLista),listaInfo=ntNoDomRect(v,listaPos);
+    if($b.parent===listaNode&&$b.index()===$b.parent.childCount-1&&listaInfo&&e.clientX<listaInfo.rect.left+14&&!emOrigem(listaPos)){
+      return {tipo:'bloco',modo:'depois',pos:listaPos,indent:listaNode.attrs?.indent||0,rect:listaInfo.rect,label:'Fora da lista'};
+    }
+    return {tipo:'item',modo:'depois',pos:b.pos,rect:lr,label:''};
+  }
+  const emItem=ntEhItem($b.parent);
+  if(!NT_PAIS.has($b.parent.type.name)&&!emItem)return null;
+  const relY=(e.clientY-rect.top)/Math.max(1,rect.height);
+  const curIndent=emItem?0:(b.node.attrs?.indent||0);
+  if(relY<0.45)return {tipo:'bloco',modo:'antes',pos:b.pos,indent:curIndent,rect,label:''};
+  if(emItem)return {tipo:'bloco',modo:'depois',pos:b.pos,indent:0,rect,label:''};
+  if($b.parent.type.name==='detailsContent'&&$b.index()===$b.parent.childCount-1){
+    const dDet=$b.depth-1,detPos=$b.before(dDet),detNode=$b.node(dDet),detInfo=ntNoDomRect(v,detPos);
+    if(detInfo&&e.clientX<detInfo.rect.left+20&&!emOrigem(detPos)){
+      return {tipo:'bloco',modo:'depois',pos:detPos,indent:detNode.attrs?.indent||0,rect:detInfo.rect,label:'Fora do toggle'};
+    }
+  }
+  let indent=curIndent,label='';
+  if(e.clientX>=rect.left+NT_DRAG_ANINHO_PX){indent=Math.min(8,curIndent+1);label='Dentro'}
+  else if(curIndent>0&&e.clientX<rect.left-16){indent=Math.max(0,curIndent-1)}
+  return {tipo:'bloco',modo:'depois',pos:b.pos,indent,rect,label};
+}
+function ntMostraIndicadorDrop(c,alvo){
+  if(!c?.el)return;
+  ntLimpaAlvoToggle();
+  ntLimpaAlvoBloco();
+  if(!c.dropLinEl){
+    const ln=document.createElement('div');ln.className='nt-drop-lin';ln.hidden=true;
+    c.el.appendChild(ln);c.dropLinEl=ln;
+  }
+  const ln=c.dropLinEl;
+  if(!alvo){ln.hidden=true;delete ln.dataset.label;return}
+  c.el.classList.add('nt-arrastando');
+  if(alvo.tipo==='pagina'){
+    ln.hidden=true;delete ln.dataset.label;
+    alvo.dom?.classList.add('alvo-bloco');
+    return;
+  }
+  if(alvo.tipo==='toggle'){
+    ln.hidden=true;delete ln.dataset.label;
+    alvo.dom?.classList.add('alvo-toggle');
+    return;
+  }
+  const rc=c.el.getBoundingClientRect(),r=alvo.rect;
+  if(!r){ln.hidden=true;return}
+  let left=r.left-rc.left,top=r.top-rc.top,width=Math.max(80,r.width);
+  if(alvo.tipo==='toggle-inicio'){
+    left+=24;width=Math.max(60,width-24);top=r.bottom-rc.top;
+  }else if(alvo.tipo==='item'){
+    if(alvo.modo==='depois')top=r.bottom-rc.top;
+    else if(alvo.modo==='dentro'){top=r.bottom-rc.top;left+=24;width=Math.max(60,width-24)}
+  }else{
+    if(alvo.modo==='depois')top=r.bottom-rc.top;
+    const baseNode=c.ed?.state?.doc?.nodeAt(alvo.pos);
+    const baseInd=baseNode?.attrs?.indent||0;
+    const delta=(alvo.indent||0)-baseInd;
+    if(delta!==0){left+=delta*28;width=Math.max(60,width-delta*28)}
+  }
+  ln.hidden=false;
+  ln.style.left=left+'px';
+  ln.style.top=top+'px';
+  ln.style.width=width+'px';
+  if(alvo.label)ln.dataset.label=alvo.label;else delete ln.dataset.label;
+}
+function ntClonarNosSemId(schema,nodesJson){
+  const limpa=o=>{
+    if(!o||typeof o!=='object')return o;
+    if(Array.isArray(o))return o.map(limpa);
+    const r={...o};
+    if(r.attrs&&'id' in r.attrs){r.attrs={...r.attrs};delete r.attrs.id}
+    if(r.content)r.content=r.content.map(limpa);
+    return r;
+  };
+  return (nodesJson||[]).map(j=>schema.nodeFromJSON(limpa(j)));
+}
+function ntAjustaIndentNos(nodes,novoIndent){
+  if(!nodes?.length||novoIndent==null)return nodes;
+  const base=nodes[0].attrs?.indent||0;
+  return nodes.map(n=>{
+    if(!NT_COM_ID.includes(n.type.name))return n;
+    const rel=Math.max(0,(n.attrs?.indent||0)-base);
+    const ind=Math.min(8,Math.max(0,novoIndent+rel));
+    const a={...n.attrs};
+    if(ind>0)a.indent=ind;else delete a.indent;
+    return n.type.create(a,n.content,n.marks);
+  });
+}
+function ntExtrairItensLista(nodes){
+  const out=[];
+  for(const n of nodes){
+    if(NT_LISTAS.includes(n.type.name))n.forEach(it=>out.push(it));
+    else if(ntEhItem(n))out.push(n);
+  }
+  return out;
+}
+function ntAplicarDrop(c,nodes,ehItensLista,alvo,posicoesRemoverOrigem){
+  if(!c?.ed||!nodes?.length||!alvo||alvo.tipo==='pagina')return false;
+  const {state}=c.ed,doc=state.doc,tr=state.tr;
+  const rsOrig=posicoesRemoverOrigem?.length?ntBselIntervalos(doc,posicoesRemoverOrigem):[];
+  const {Fragment}=TT.pm.model;
+  let abreDetPos=null,abreDetId=null,novasPos=[];
+  if(alvo.tipo==='toggle'||alvo.tipo==='toggle-inicio'){
+    const detNode=doc.nodeAt(alvo.pos);
+    if(detNode?.type.name!=='details')return false;
+    if(rsOrig.some(r=>alvo.pos>=r.from&&alvo.pos<r.to))return false;
+    const inserir=ntAjustaIndentNos(nodes,0);
+    const conteudo=detNode.lastChild,iniC=alvo.pos+1+detNode.firstChild.nodeSize+1,fimC=alvo.pos+detNode.nodeSize-2;
+    const soVazio=conteudo.childCount===1&&conteudo.firstChild.type.name==='paragraph'&&!conteudo.firstChild.content.size;
+    const $d=doc.resolve(alvo.tipo==='toggle-inicio'?iniC:fimC);
+    if(!$d.parent.canReplace($d.index(),$d.index(),Fragment.from(inserir)))return false;
+    for(const r of rsOrig.slice().reverse())ntBselRemove(tr,r.from);
+    if(soVazio){
+      const a=tr.mapping.map(iniC),b=tr.mapping.map(fimC);
+      tr.replaceWith(a,b,inserir);
+      novasPos=ntBselPosicoes(a,inserir);
+    }else{
+      const at=tr.mapping.map(alvo.tipo==='toggle-inicio'?iniC:fimC);
+      tr.insert(at,inserir);
+      novasPos=ntBselPosicoes(at,inserir);
+    }
+    abreDetPos=tr.mapping.map(alvo.pos);
+    abreDetId=detNode.attrs.id;
+  }else if(alvo.tipo==='item'){
+    const itemNode=doc.nodeAt(alvo.pos);
+    if(!itemNode||!ntEhItem(itemNode))return false;
+    const itens=ntExtrairItensLista(nodes);
+    const $it=doc.resolve(alvo.pos),listaPai=$it.parent;
+    if(itens.length){
+      const ehTaskDest=listaPai.type.name==='taskList';
+      const convItem=(it,paraTask)=>paraTask
+        ?(it.type.name==='taskItem'?it:state.schema.nodes.taskItem.create({checked:false},it.content))
+        :(it.type.name==='listItem'?it:state.schema.nodes.listItem.create(null,it.content));
+      if(alvo.modo==='dentro'){
+        if(rsOrig.some(r=>(alvo.pos>=r.from&&alvo.pos<r.to)||(r.from>=alvo.pos&&r.to<=alvo.pos+itemNode.nodeSize)))return false;
+        const ult0=itemNode.lastChild,listaDestTipo=ult0&&NT_LISTAS.includes(ult0.type.name)?ult0.type:listaPai.type;
+        const itensOk=itens.map(it=>convItem(it,listaDestTipo.name==='taskList'));
+        if(!listaDestTipo.validContent(Fragment.from(itensOk)))return false;
+        for(const r of rsOrig.slice().reverse())ntBselRemove(tr,r.from);
+        const alvoMap=tr.mapping.map(alvo.pos),itemPosRem=tr.doc.nodeAt(alvoMap);
+        if(!itemPosRem||!ntEhItem(itemPosRem))return false;
+        const fimItem=alvoMap+itemPosRem.nodeSize-1,ult=itemPosRem.lastChild;
+        if(ult&&NT_LISTAS.includes(ult.type.name)){
+          const at=fimItem-1;
+          tr.insert(at,itensOk);
+          novasPos=ntBselPosicoes(at,itensOk);
+        }else{
+          const sub=listaPai.type.create(null,itensOk);
+          tr.insert(fimItem,sub);
+          novasPos=ntBselPosicoes(fimItem+1,itensOk);
+        }
+      }else{
+        const insPos=alvo.modo==='antes'?alvo.pos:alvo.pos+itemNode.nodeSize;
+        if(rsOrig.length&&insPos>=rsOrig[0].from&&insPos<=rsOrig[rsOrig.length-1].to&&rsOrig.every((r,i)=>i===0||r.from===rsOrig[i-1].to))return false;
+        const itensOk=itens.map(it=>convItem(it,ehTaskDest));
+        const $d=doc.resolve(insPos);
+        if(!$d.parent.canReplace($d.index(),$d.index(),Fragment.from(itensOk)))return false;
+        for(const r of rsOrig.slice().reverse())ntBselRemove(tr,r.from);
+        const at=tr.mapping.map(insPos);
+        tr.insert(at,itensOk);
+        novasPos=ntBselPosicoes(at,itensOk);
+      }
+    }else{
+      const inserir=ntAjustaIndentNos(nodes,0);
+      if(alvo.modo==='dentro'){
+        if(rsOrig.some(r=>(alvo.pos>=r.from&&alvo.pos<r.to)||(r.from>=alvo.pos&&r.to<=alvo.pos+itemNode.nodeSize)))return false;
+        for(const r of rsOrig.slice().reverse())ntBselRemove(tr,r.from);
+        const alvoMap=tr.mapping.map(alvo.pos),itemPosRem=tr.doc.nodeAt(alvoMap);
+        if(!itemPosRem||!ntEhItem(itemPosRem))return false;
+        let insItem=alvoMap+itemPosRem.nodeSize-1,offAcc=0;
+        for(let i=0;i<itemPosRem.childCount;i++){
+          const ch=itemPosRem.child(i);
+          if(NT_LISTAS.includes(ch.type.name)){insItem=alvoMap+1+offAcc;break}
+          offAcc+=ch.nodeSize;
+        }
+        const $d=tr.doc.resolve(insItem);
+        if(!$d.parent.canReplace($d.index(),$d.index(),Fragment.from(inserir)))return false;
+        tr.insert(insItem,inserir);
+        novasPos=ntBselPosicoes(insItem,inserir);
+      }else{
+        const insPos=alvo.modo==='antes'?alvo.pos:alvo.pos+itemNode.nodeSize;
+        if(rsOrig.length&&insPos>=rsOrig[0].from&&insPos<=rsOrig[rsOrig.length-1].to&&rsOrig.every((r,i)=>i===0||r.from===rsOrig[i-1].to))return false;
+        const ehTask=listaPai.type.name==='taskList';
+        const novosItens=inserir.map(n=>{
+          const cont=n.type.name==='paragraph'?n:[state.schema.nodes.paragraph.create(),n];
+          return ehTask?state.schema.nodes.taskItem.create({checked:false},cont):state.schema.nodes.listItem.create(null,cont);
+        });
+        const $d=doc.resolve(insPos);
+        if(!$d.parent.canReplace($d.index(),$d.index(),Fragment.from(novosItens)))return false;
+        for(const r of rsOrig.slice().reverse())ntBselRemove(tr,r.from);
+        const at=tr.mapping.map(insPos);
+        tr.insert(at,novosItens);
+        novasPos=ntBselPosicoes(at,novosItens);
+      }
+    }
+  }else if(alvo.tipo==='bloco'){
+    const refNode=doc.nodeAt(alvo.pos);
+    if(!refNode)return false;
+    const insPos=alvo.modo==='antes'?alvo.pos:alvo.pos+refNode.nodeSize;
+    if(rsOrig.some(r=>insPos>r.from&&insPos<r.to))return false;
+    const inserir=ntAjustaIndentNos(nodes,alvo.indent||0);
+    const $d=doc.resolve(insPos);
+    if(!$d.parent.canReplace($d.index(),$d.index(),Fragment.from(inserir)))return false;
+    for(const r of rsOrig.slice().reverse())ntBselRemove(tr,r.from);
+    const at=tr.mapping.map(insPos);
+    tr.insert(at,inserir);
+    novasPos=ntBselPosicoes(at,inserir);
+  }else return false;
+  const manterSel=novasPos.length>1?novasPos:[];
+  if(novasPos.length){try{tr.setSelection(TT.pm.state.Selection.near(tr.doc.resolve(Math.min(novasPos[0]+1,tr.doc.content.size))))}catch(x){}}
+  c.ed.view.dispatch(ntBselMeta(tr,manterSel).scrollIntoView());
+  if(abreDetId)ntAbertoSalva(abreDetId,true);
+  if(abreDetPos!=null){const dom=c.ed.view.nodeDOM(abreDetPos);if(dom instanceof Element)ntPoeAberto(dom,true)}
+  return true;
+}
+async function ntInserirNosEmPagina(c,nodes,destId){
+  if(!destId||!nodes?.length||destId===NT_PREL||destId===NT_LAUDOS||destId===NT_ATLAS){toast('Não é possível mover blocos para esta página.');return false}
+  let dest;
+  try{dest=await SyncNotas.abrirPagina(destId)}catch(e){dest=null}
+  if(!dest){toast('Não consegui abrir a página de destino.');return false}
+  const agora=ntAgora();
+  const novos=nodes.map(n=>{
+    const id=ntNovoId(),js=n.toJSON?n.toJSON():JSON.parse(JSON.stringify(n));
+    if(NT_COM_ID.includes(js.type))js.attrs={...(js.attrs||{}),id};
+    if(js.attrs?.indent){js.attrs={...js.attrs};delete js.attrs.indent}
+    return {id,atualizado:agora,conteudo:js};
+  });
+  const destBlocos=[...(dest.doc?.blocos||[]),...novos];
+  const destSalva={...dest,doc:{v:1,blocos:destBlocos},atualizado:agora};
+  SyncNotas.salvarPagina(destSalva);
+  const outro=c===NT?NP:NT;
+  if(outro?.ed&&outro.pagina===destId){
+    outro.paginaDados=destSalva;outro.shown=destBlocos;
+    outro.ed.commands.setContent(ntDocumento(ntLazyBlocos(outro,destBlocos)),{emitUpdate:false});
+  }
+  const nomeDest=dest.titulo||pgAcharMeta(destId)?.titulo||'outra página';
+  toast(novos.length>1?`${novos.length} blocos movidos para "${nomeDest}".`:`Movido para "${nomeDest}".`);
+  return true;
+}
+async function ntMoverBlocosParaPagina(c,posicoes,destId){
+  if(!c?.ed||!destId||destId===c.pagina||!posicoes?.length)return false;
+  if(destId===NT_PREL||destId===NT_LAUDOS||destId===NT_ATLAS){toast('Não é possível mover blocos para esta página.');return false}
+  const st0=c.ed.state,rs0=ntBselIntervalos(st0.doc,posicoes);
+  if(!rs0.length)return false;
+  if(c.lazy?.size)ntLazyExp(c,{de:rs0[0].from,ate:rs0[rs0.length-1].to});
+  const st=c.ed.state,rs=ntBselIntervalos(st.doc,posicoes);
+  if(!rs.length)return false;
+  const nodes=ntBselNos(st.doc,rs);
+  if(!nodes.length)return false;
+  const ok=await ntInserirNosEmPagina(c,nodes,destId);
+  if(!ok)return false;
+  const tr=c.ed.state.tr;
+  for(const r of rs.slice().reverse())ntBselRemove(tr,r.from);
+  c.ed.view.dispatch(ntBselMeta(tr,[]).scrollIntoView());
+  ntSalvaDoc(c);
+  return true;
+}
+function ntEnviaAckDrag(dragId,abaOrigem){
+  if(!dragId||!abaOrigem)return;
+  const msg={tipo:'movido',dragId,abaOrigem,t:Date.now()};
+  try{NT_DRAG_BC?.postMessage(msg)}catch(e){}
+  try{localStorage.setItem(NT_DRAG_ACK_LS,JSON.stringify(msg))}catch(e){}
+}
+function ntProcessaAckDrag(msg){
+  if(!msg||msg.tipo!=='movido'||msg.abaOrigem!==NT_ABA_ID||!msg.dragId)return;
+  const pend=NT_DRAG_PENDENTES.get(msg.dragId);
+  if(!pend)return;
+  NT_DRAG_PENDENTES.delete(msg.dragId);
+  clearTimeout(pend.timer);
+  const {c,posicoes,paginaOrigem,docSnap}=pend;
+  if(!c?.ed||c.pagina!==paginaOrigem)return;
+  if(c.ed.state.doc!==docSnap){toast('O bloco foi copiado para a outra aba, mas esta página mudou — confira se não ficou duplicado.');return}
+  const rs=ntBselIntervalos(c.ed.state.doc,posicoes);
+  if(!rs.length)return;
+  const tr=c.ed.state.tr;
+  for(const r of rs.slice().reverse())ntBselRemove(tr,r.from);
+  c.ed.view.dispatch(ntBselMeta(tr,[]).scrollIntoView());
+  ntSalvaDoc(c);
+}
+if(NT_DRAG_BC)NT_DRAG_BC.onmessage=e=>ntProcessaAckDrag(e.data);
+if(typeof window!=='undefined'){
+  window.addEventListener('storage',e=>{if(e.key!==NT_DRAG_ACK_LS||!e.newValue)return;try{ntProcessaAckDrag(JSON.parse(e.newValue))}catch(x){}});
+}
+function ntEhDragExternoRadio(e){
+  if(NT_DRAG_BLOCO)return false;
+  const types=e?.dataTransfer?.types;
+  return !!types&&Array.from(types).includes(NT_DRAG_MIME);
+}
+function ntLerPayloadDrag(e){
+  try{const raw=e?.dataTransfer?.getData(NT_DRAG_MIME);if(!raw)return null;const p=JSON.parse(raw);return p&&Array.isArray(p.nodes)&&p.nodes.length?p:null}catch(x){return null}
+}
+function ntExecutaDropEditor(c,e){
+  if(NT_DRAG_BLOCO){
+    const {c:origC,pos,ehItensLista,dragId}=NT_DRAG_BLOCO;
+    const alvo=ntCalculaAlvoDrop(c.ed.view,e,origC===c?pos:[],ehItensLista);
+    NT_DRAG_BLOCO=null;
+    if(dragId){const p=NT_DRAG_PENDENTES.get(dragId);if(p){clearTimeout(p.timer);NT_DRAG_PENDENTES.delete(dragId)}}
+    if(origC.ed?.view)origC.ed.view.dragging=null;origC.grupoArrasto=null;
+    ntLimpaDropVisual(c);
+    if(!alvo)return false;
+    if(alvo.tipo==='pagina'){ntMoverBlocosParaPagina(origC,pos,alvo.destId);return true}
+    if(origC===c){
+      if(c.lazy?.size&&(alvo.tipo==='toggle'||alvo.tipo==='toggle-inicio')){
+        const detN=c.ed.state.doc.nodeAt(alvo.pos);
+        if(detN?.attrs?.id){
+          const trExp=c.ed.state.tr;
+          ntLazyTr(c,c.ed.state,trExp,{id:detN.attrs.id,raso:true});
+          if(trExp.docChanged){
+            c.ed.view.dispatch(trExp.setMeta('addToHistory',false).setMeta('ntRemoto',true));
+            alvo.pos=trExp.mapping.map(alvo.pos);
+            const mappedPos=pos.map(p=>trExp.mapping.map(p));
+            const rs=ntBselIntervalos(c.ed.state.doc,mappedPos);
+            return ntAplicarDrop(c,ntBselNos(c.ed.state.doc,rs),ehItensLista,alvo,mappedPos);
+          }
+        }
+      }
+      const rs=ntBselIntervalos(c.ed.state.doc,pos);
+      if(!rs.length)return false;
+      return ntAplicarDrop(c,ntBselNos(c.ed.state.doc,rs),ehItensLista,alvo,pos);
+    }
+    if(origC.pagina===c.pagina){toast('Esta página já está aberta nos dois painéis.');return true}
+    const rs=ntBselIntervalos(origC.ed.state.doc,pos);
+    const nodes=ntClonarNosSemId(c.ed.state.schema,ntBselNos(origC.ed.state.doc,rs).map(n=>n.toJSON()));
+    if(ntAplicarDrop(c,nodes,ehItensLista,alvo,null)){
+      const tr=origC.ed.state.tr;for(const r of rs.slice().reverse())ntBselRemove(tr,r.from);
+      origC.ed.view.dispatch(ntBselMeta(tr,[]).scrollIntoView());
+      ntSalvaDoc(origC);ntSalvaDoc(c);return true;
+    }
+    return false;
+  }
+  const payload=ntLerPayloadDrag(e);
+  if(!payload||payload.abaId===NT_ABA_ID||NT_DRAG_CONSUMIDOS.has(payload.dragId))return false;
+  ntLimpaDropVisual(c);
+  if(payload.paginaOrigem===c.pagina){toast('Esta página já está aberta na outra aba.');return true}
+  const alvo=ntCalculaAlvoDrop(c.ed.view,e,[],!!payload.ehItensLista);
+  if(!alvo)return false;
+  const nodes=ntClonarNosSemId(c.ed.state.schema,payload.nodes);
+  if(alvo.tipo==='pagina'){
+    if(alvo.destId===payload.paginaOrigem){toast('O bloco já está nesta página.');return true}
+    NT_DRAG_CONSUMIDOS.add(payload.dragId);
+    ntInserirNosEmPagina(c,nodes,alvo.destId).then(ok=>{if(ok)ntEnviaAckDrag(payload.dragId,payload.abaId);else NT_DRAG_CONSUMIDOS.delete(payload.dragId)});
+    return true;
+  }
+  if(ntAplicarDrop(c,nodes,!!payload.ehItensLista,alvo,null)){
+    NT_DRAG_CONSUMIDOS.add(payload.dragId);
+    ntSalvaDoc(c);ntEnviaAckDrag(payload.dragId,payload.abaId);
+    toast(nodes.length>1?`${nodes.length} blocos movidos.`:'Bloco movido.');return true;
+  }
+  return false;
+}
+function ntMoverParaPaginaModal(c,posicoes){
+  if(document.querySelector('.nt-qs')||!c?.ed||!posicoes?.length)return;
+  const ov=ntModal('nt-frases nt-qs',`<div class="nt-modal-t"><b>Mover para página</b><button type="button" class="nt-x" aria-label="Fechar">✕</button></div><input type="text" class="nt-fr-q" placeholder="Buscar página ou pasta…" aria-label="Buscar página ou pasta" autocomplete="off"><div class="nt-fr-l" role="listbox"></div>`);
+  const q=ov.querySelector('.nt-fr-q'),l=ov.querySelector('.nt-fr-l');let sel=0,it=[];
+  const pastas=new Map(ntPastas().map(f=>[f.id,f.titulo]));
+  const todas=()=>[...ntPaginas()].filter(p=>p.id!==c.pagina).sort((a,b)=>Number(!!b.fixada)-Number(!!a.fixada)||ntPgOrdem(a,b)).map(p=>({...p,pastaNome:pastas.get(ntPastaDa(p))||''}));
+  const pinta=()=>{
+    const raw=q.value.trim(),n=ntSemAcento(raw);
+    it=todas().filter(p=>!n||ntSemAcento((p.titulo||'Sem título')+' '+p.pastaNome).includes(n));
+    sel=Math.min(sel,Math.max(0,it.length-1));
+    l.innerHTML=it.length?it.map((p,i)=>`<button type="button" role="option" class="nt-fr-it${i===sel?' sel':''}" data-i="${i}"><b>${esc(p.titulo||'Sem título')}</b>${p.pastaNome?`<small>📁 ${esc(p.pastaNome)}</small>`:''}</button>`).join(''):'<p class="mut">Nenhuma página encontrada.</p>';
+  };
+  const escolhe=p=>{ntModalFecha(ov);ntMoverBlocosParaPagina(c,posicoes,p.id)};
+  q.addEventListener('input',()=>{sel=0;pinta()});
+  q.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(it.length){sel=(sel+(e.key==='ArrowDown'?1:-1)+it.length)%it.length;pinta();l.querySelector('.sel')?.scrollIntoView({block:'nearest'})}}
+    else if(e.key==='Enter'&&it[sel]){e.preventDefault();escolhe(it[sel])}
+  });
+  l.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b&&it[+b.dataset.i])escolhe(it[+b.dataset.i])});
+  ov.querySelector('.nt-x').onclick=()=>ntModalFecha(ov);pinta();q.focus();
+}
+if(typeof document!=='undefined'){
+  document.addEventListener('dragover',e=>{
+    const externo=ntEhDragExternoRadio(e);
+    if(!NT_DRAG_BLOCO&&!externo)return;
+    const it=e.target.closest?.('#nt_lat .nt-pg-it[data-pg]:not([data-esp="1"])');
+    document.querySelectorAll('#nt_lat .alvo-bloco').forEach(x=>{if(x!==it)x.classList.remove('alvo-bloco')});
+    const origC=NT_DRAG_BLOCO?.c;
+    if(it&&it.dataset.pg&&(!origC||it.dataset.pg!==origC.pagina)){
+      ntLimpaDropVisual();e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';it.classList.add('alvo-bloco');return;
+    }
+    const destC=NP?.ed&&NP.el?.contains(e.target)?NP:(NT?.ed&&NT.el?.contains(e.target)?NT:null);
+    if(!destC?.ed?.view){ntLimpaDropVisual();return}
+    const alvo=ntCalculaAlvoDrop(destC.ed.view,e,origC===destC?NT_DRAG_BLOCO.pos:[],NT_DRAG_BLOCO?.ehItensLista||false);
+    if(alvo){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';ntMostraIndicadorDrop(destC,alvo)}else ntLimpaDropVisual(destC);
+  });
+  document.addEventListener('dragleave',e=>{
+    if(!NT_DRAG_BLOCO&&!ntEhDragExternoRadio(e))return;
+    if(!e.relatedTarget||e.clientX<=0||e.clientY<=0||e.clientX>=innerWidth||e.clientY>=innerHeight)ntLimpaDropVisual();
+  });
+  document.addEventListener('drop',e=>{
+    if(e.defaultPrevented)return;
+    const externo=ntEhDragExternoRadio(e);
+    if(!NT_DRAG_BLOCO&&!externo)return;
+    const it=e.target.closest?.('#nt_lat .nt-pg-it[data-pg]:not([data-esp="1"])');
+    const destId=it?.dataset?.pg;
+    if(destId){
+      ntLimpaDropVisual();
+      if(NT_DRAG_BLOCO&&destId===NT_DRAG_BLOCO.c.pagina)return;
+      e.preventDefault();e.stopPropagation();
+      if(NT_DRAG_BLOCO){
+        const {c,pos,dragId}=NT_DRAG_BLOCO;NT_DRAG_BLOCO=null;
+        if(dragId){const p=NT_DRAG_PENDENTES.get(dragId);if(p){clearTimeout(p.timer);NT_DRAG_PENDENTES.delete(dragId)}}
+        if(c.ed?.view)c.ed.view.dragging=null;c.grupoArrasto=null;
+        ntMoverBlocosParaPagina(c,pos,destId);
+      }else{
+        const payload=ntLerPayloadDrag(e);
+        if(payload&&payload.abaId!==NT_ABA_ID&&!NT_DRAG_CONSUMIDOS.has(payload.dragId)){
+          if(destId===payload.paginaOrigem){toast('O bloco já está nesta página.');return}
+          NT_DRAG_CONSUMIDOS.add(payload.dragId);
+          const targetC=NP?.ed?NP:NT;
+          const nodes=targetC?.ed?ntClonarNosSemId(targetC.ed.state.schema,payload.nodes):payload.nodes;
+          ntInserirNosEmPagina(targetC,nodes,destId).then(ok=>{if(ok)ntEnviaAckDrag(payload.dragId,payload.abaId);else NT_DRAG_CONSUMIDOS.delete(payload.dragId)});
+        }
+      }
+      return;
+    }
+    if(externo){
+      const destC=NP?.ed&&NP.el?.contains(e.target)?NP:(NT?.ed&&NT.el?.contains(e.target)?NT:null);
+      if(destC?.ed?.view){e.preventDefault();e.stopPropagation();ntExecutaDropEditor(destC,e)}else ntLimpaDropVisual();
+    }
+  });
+}
 function ntAlca(c){
   const al=document.createElement('div');al.className='nt-alca';al.contentEditable='false';al.draggable=true;al.hidden=true;al.title='Arrastar (clique para o menu)';al.textContent='⋮⋮';
   const menu=document.createElement('div');menu.className='nt-menu-bloco';menu.hidden=true;
-  menu.innerHTML=[['copiar','⧉ Copiar'],['subir','↑ Subir'],['descer','↓ Descer'],['aninhar','⇥ Entrar no anterior'],['sair','⇤ Sair do nível'],['apagar','🗑 Apagar']].map(([k,t])=>`<button type="button" data-a="${k}">${t}</button>`).join('');
+  menu.innerHTML=[['copiar','⧉ Copiar'],['subir','↑ Subir'],['descer','↓ Descer'],['aninhar','⇥ Entrar no anterior'],['sair','⇤ Sair do nível'],['mover','↗ Mover para página…'],['apagar','🗑 Apagar']].map(([k,t])=>`<button type="button" data-a="${k}">${t}</button>`).join('');
   c.el.append(al,menu);c.alcaEl=al;c.menuEl=menu;
   const bloco=()=>c.alvo!=null&&c.ed.state.doc.content.size>c.alvo?ntBlocoPos(c.ed.state.doc,c.alvo):null;
   const mostra=b=>{
     if(!b){al.hidden=true;return}
     c.alvo=b.pos;const dom=c.ed.view.nodeDOM(b.pos);if(!(dom instanceof Element)){al.hidden=true;return}
-    const r=dom.getBoundingClientRect(),rc=c.el.getBoundingClientRect(),lh=parseFloat(getComputedStyle(dom).lineHeight)||24,lista=/^(listItem|taskItem)$/.test(b.node.type.name)&&dom.parentElement?dom.parentElement.getBoundingClientRect().left:r.left;   // item de lista: alça fica à esquerda da bolinha
+    const r=dom.getBoundingClientRect(),rc=c.el.getBoundingClientRect(),lh=parseFloat(getComputedStyle(dom).lineHeight)||24,lista=/^(listItem|taskItem)$/.test(b.node.type.name)&&dom.parentElement?dom.parentElement.getBoundingClientRect().left:r.left;
     al.hidden=false;al.style.top=(r.top-rc.top+Math.max(0,(lh-24)/2)+1)+'px';al.style.left=(lista-rc.left-24)+'px';
   };
   c.alcaMostra=mostra;
   c.el.addEventListener('mousemove',e=>{
     if(!c.ed||e.target.closest('.nt-alca,.nt-menu-bloco'))return;
-    // A margem da lista não é um bloco do ProseMirror. Preserve o alvo no
-    // caminho entre o texto e a alça, inclusive nos níveis aninhados.
     if(!al.hidden){
       const a=al.getBoundingClientRect(),dom=c.ed.view.nodeDOM(c.alvo);
       if(dom instanceof Element&&e.clientY>=a.top&&e.clientY<=a.bottom&&e.clientX>=a.left&&e.clientX<=Math.max(a.right,dom.getBoundingClientRect().left+4))return;
@@ -4055,27 +4764,55 @@ function ntAlca(c){
   });
   al.addEventListener('dragstart',e=>{
     ntLazySel(c);const b=bloco();if(!b){e.preventDefault();return}
-    if(ntBselArrasta(c,e,b))return;   // bloco do grupo selecionado: arrasta o grupo
+    let posicoes=ntPosicoesArrasto(c,b);
+    if(c.lazy?.size){
+      const rs0=ntBselIntervalos(c.ed.state.doc,posicoes);
+      if(rs0.length){
+        const trExp=c.ed.state.tr;
+        ntLazyTr(c,c.ed.state,trExp,{de:rs0[0].from,ate:rs0[rs0.length-1].to});
+        if(trExp.docChanged){c.ed.view.dispatch(trExp.setMeta('addToHistory',false).setMeta('ntRemoto',true));posicoes=posicoes.map(p=>trExp.mapping.map(p))}
+      }
+    }
+    const doc=c.ed.state.doc,rs=ntBselIntervalos(doc,posicoes),ehItensLista=ntEhListaDeArrasto(doc,posicoes),nodes=ntBselNos(doc,rs);
+    const dragId='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+    NT_DRAG_BLOCO={c,pos:posicoes,ehItensLista,dragId};
+    if(NT_DRAG_PENDENTES.size>8){const old=NT_DRAG_PENDENTES.keys().next().value;clearTimeout(NT_DRAG_PENDENTES.get(old)?.timer);NT_DRAG_PENDENTES.delete(old)}
+    NT_DRAG_PENDENTES.set(dragId,{c,posicoes:posicoes.slice(),paginaOrigem:c.pagina,docSnap:doc,timer:setTimeout(()=>NT_DRAG_PENDENTES.delete(dragId),60000)});
+    const texto=rs.map(r=>doc.textBetween(r.from,r.to,'\n','\n')).join('\n');
+    try{e.dataTransfer.setData(NT_DRAG_MIME,JSON.stringify({v:1,dragId,abaId:NT_ABA_ID,paginaOrigem:c.pagina,ehItensLista,nodes:nodes.map(n=>n.toJSON())}));e.dataTransfer.setData('text/plain',texto)}catch(x){}
+    c.el.classList.add('nt-arrastando');
+    if(posicoes.length>1){
+      const v=c.ed.view,{Slice,Fragment}=TT.pm.model;
+      c.grupoArrasto=posicoes.slice();v.dragging={slice:new Slice(Fragment.from(nodes),0,0),move:true};
+      const badge=document.createElement('div');badge.textContent=`⋮⋮ ${posicoes.length} blocos`;
+      badge.style.cssText='position:fixed;top:-9999px;left:-9999px;padding:6px 12px;border-radius:8px;background:var(--card,#fff);color:var(--tx,#222);border:1px solid var(--pri,#3b82f6);font:600 13px sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.22)';
+      document.body.appendChild(badge);e.dataTransfer.setDragImage(badge,14,14);setTimeout(()=>badge.remove(),0);
+      e.dataTransfer.effectAllowed='copyMove';return;
+    }
     const S=TT.pm.state,v=c.ed.view,sel=S.NodeSelection.create(v.state.doc,b.pos);
     v.dispatch(v.state.tr.setSelection(sel));v.dragging={slice:sel.content(),move:true};
     const dom=v.nodeDOM(b.pos);if(dom instanceof Element)e.dataTransfer.setDragImage(dom,0,0);
-    e.dataTransfer.effectAllowed='copyMove';e.dataTransfer.setData('text/plain','');
+    e.dataTransfer.effectAllowed='copyMove';
   });
-  al.addEventListener('dragend',()=>{c.ed.view.dragging=null;c.grupoArrasto=null});
+  al.addEventListener('dragend',()=>{NT_DRAG_BLOCO=null;ntLimpaDropVisual();c.ed.view.dragging=null;c.grupoArrasto=null});
   al.addEventListener('click',()=>{
     const b=bloco();if(!b)return;
-    if(!ntBselPos(c.ed.state).includes(b.pos))c.ed.commands.setNodeSelection(b.pos);
-    c.ed.view.focus();   // a alça está fora do contenteditable: Delete/Backspace precisam voltar ao editor já neste clique
+    if(!ntPosDentroDeBsel(c.ed.state.doc,ntBselPos(c.ed.state),b.pos))c.ed.commands.setNodeSelection(b.pos);
+    c.ed.view.focus();
     if(!menu.hidden){menu.hidden=true;return}
     menu.hidden=false;menu.style.top=al.offsetTop+26+'px';menu.style.left=al.offsetLeft+'px';
   });
   menu.addEventListener('mousedown',e=>e.preventDefault());
   menu.addEventListener('click',e=>{
     const k=e.target.closest('[data-a]')?.dataset.a,b=bloco();menu.hidden=true;if(!k||!b)return;
-    if(k==='copiar'){   // 1.75: copia a linha da alça (imagem como imagem; texto inteiro do bloco); grupo selecionado copia o grupo
-      if(!ntBselPos(c.ed.state).includes(b.pos))c.ed.commands.setNodeSelection(b.pos);
+    if(k==='copiar'){
+      if(!ntPosDentroDeBsel(c.ed.state.doc,ntBselPos(c.ed.state),b.pos))c.ed.commands.setNodeSelection(b.pos);
       if(!ntCopiaRica(c,null,false)){const txt=c.ed.state.doc.textBetween(b.pos,b.pos+b.node.nodeSize,'\n','\n');navigator.clipboard?.writeText(txt).then(()=>toast('Copiado.'),()=>toast('Não consegui copiar.'))}
       return;
+    }
+    if(k==='mover'){
+      const g=ntBselPos(c.ed.state),posicoes=ntPosDentroDeBsel(c.ed.state.doc,g,b.pos)?[...g]:[b.pos];
+      ntMoverParaPaginaModal(c,posicoes);c.alvo=null;al.hidden=true;return;
     }
     const ed=c.ed;ed.chain().focus().setTextSelection(Math.min(b.pos+1,ed.state.doc.content.size)).run();
     if(k==='subir')ntSobeDesce(ed,b,-1);else if(k==='descer')ntSobeDesce(ed,b,1);
@@ -4102,7 +4839,11 @@ function ntColaCursorExt(){
         const rp=pt.doc.resolve(end);
         if(rp.parent.isTextblock&&rp.parentOffset===0&&rp.before()>start)end=rp.before();
         for(let j=pi+1;j<trs.length;j++)end=trs[j].mapping.map(end,-1);
-        const sel=Selection.near(newState.doc.resolve(Math.max(0,Math.min(end,newState.doc.content.size))),-1);
+        const endOk=Math.max(0,Math.min(end,newState.doc.content.size));
+        const $e=newState.doc.resolve(endOk),nb=$e.nodeBefore;
+        const sel=nb?.type.name==='image'
+          ?TT.pm.state.NodeSelection.create(newState.doc,endOk-nb.nodeSize)
+          :Selection.near($e,-1);
         if(sel&&!newState.selection.eq(sel))return newState.tr.setSelection(sel).scrollIntoView().setMeta('addToHistory',false);
       }catch(e){}
       return null;
@@ -4117,7 +4858,7 @@ function ntExtensoes(c){
     E.BulletList,E.OrderedList,E.ListItem,E.TaskList,E.TaskItem.configure({nested:true}),
     E.Blockquote.extend({addInputRules(){return []}}),   // "> " é toggle; citação só pelo menu "/"
     E.HorizontalRule,E.Table.configure({resizable:true,renderWrapper:true,cellMinWidth:60}),E.TableRow,E.TableHeader,E.TableCell,ntToggle(),E.DetailsSummary,E.DetailsContent,ntDestaque(),ntImagem(),ntPaginaLink(),
-    E.TextStyle.extend({addAttributes(){return {...this.parent?.(),codigo:{default:null,parseHTML:el=>el.hasAttribute('data-codigo')?true:null,renderHTML:a=>a.codigo?{'data-codigo':'true',class:'nt-code'}:{}}}}}),E.Color,E.BackgroundColor,E.UndoRedo,E.Dropcursor.configure({color:'#5687be',width:2}),E.Gapcursor,E.TrailingNode,
+    E.TextStyle.extend({addAttributes(){return {...this.parent?.(),codigo:{default:null,parseHTML:el=>el.hasAttribute('data-codigo')?true:null,renderHTML:a=>a.codigo?{'data-codigo':'true',class:'nt-code'}:{}}}}}),E.Color,E.BackgroundColor,E.UndoRedo,E.Dropcursor.configure({color:'#5687be',width:2}),E.Gapcursor,E.TrailingNode.configure({notAfter:['paragraph','image']}),
     E.Placeholder.configure({placeholder:({node})=>node.type.name==='detailsSummary'?'Toggle':node.type.name==='heading'?'Título':"Digite '/' para ver os comandos"}),
     ntIds(),ntRecuoExt(),ntLinkPgCartaoExt(),ntRegraToggle(),ntAtalhos(c),ntSlash(c),ntLembrete(),ntLembretePlugin(c),ntBuscaExt(),ntBselExt(c),ntAlvoExt(c),ntLazyExt(c),
     TT.Extension.create({name:'envioImagem',addProseMirrorPlugins(){return [ntPluginEnvio()]}}),ntColaCursorExt()];
@@ -4181,6 +4922,7 @@ function ntEditor(c,blocos,aoMudar){
           const img=e.target.closest?.('img.nt-img');if(!img||typeof zoom!=='function')return false;
           e.preventDefault();ntImgAbre(c,img);return true}},
       handleDrop:(v,e,slice,moved)=>{
+        if(NT_DRAG_BLOCO||ntEhDragExternoRadio(e)){e.preventDefault();e.stopPropagation();return ntExecutaDropEditor(c,e)}
         const arq=!moved&&[...(e.dataTransfer?.files||[])].find(f=>/^image\//.test(f.type));if(!arq)return false;
         e.preventDefault();ntInsereImagem(arq,v.posAtCoords({left:e.clientX,top:e.clientY})?.pos,c);return true},
       handleClick:(v,pos,e)=>{const lb=e.target.closest?.('.nt-lemb');if(lb){ntLembreteEdita(c,lb,v.posAtDOM(lb,0));return true}if((e.ctrlKey||e.metaKey)&&e.target.closest?.('a[href]')){window.open(e.target.closest('a').href,'_blank','noopener');return true}return false}}});
@@ -4280,8 +5022,9 @@ async function ntMonta(){
   const h=document.querySelector('header');if(h)raiz.closest('.nt')?.style.setProperty('--nt-top',Math.round(h.getBoundingClientRect().height)+'px');
   if(NT.prel)return;
   if(NT.laudos){ntLaudosMonta();return}
+  if(NT.atlas){ntAtlasMonta();return}
   if(!window.TT)return;
-  if(!NT.pagina){let id=NTA;try{id||=localStorage.getItem('pato_ultima_pagina')}catch(e){}await ntPainelAbre(id||'notas',id===NTA?NTB:'');return}
+  if(!NT.pagina){let id=NTA;try{id||=localStorage.getItem('pato_ultima_pagina')}catch(e){}if(id===NT_ATLAS){ntAtlasAbre();return}await ntPainelAbre(id||'notas',id===NTA?NTB:'');return}
   if(NT.carregando){raiz.textContent='Carregando página…';return}
   if(NT.erro){raiz.textContent=NT.erro;return}
   if(!NT.ed&&!ntCria())return;
@@ -4445,7 +5188,7 @@ function vNotas(){
   NT.eraFoco=!!NT.ed&&!!NT.el&&NT.el.contains(document.activeElement);   // a aba é redesenhada: devolve o foco ao editor
   setTimeout(ntMonta,0);
   const lat=ntLateralAberta(),trilha=ntTrilhaHtml(),navHtml=ntNavLatHtml(),latTrilha=(trilha||navHtml)?`<div class="nt-lat-trilha">${trilha}${navHtml}</div>`:'';
-  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo${ntFmtOn()?' fmt':''}"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-aa" id="nt_aa" aria-label="Formatação do texto" title="Mostrar ou esconder a formatação" aria-pressed="${ntFmtOn()}" onclick="ntFmtAlterna(this)">Aa</button><button type="button" class="b s nt-busca-bt" aria-label="Buscar" title="Buscar" onclick="bgAbre()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">↗</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.prel?`<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-titulo-wrap">${latTrilha}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(NT.paginaDados?.titulo||'')}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}`}</div></div></div>`;
+  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${NT.atlas?' atlas-vivo':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo${ntFmtOn()?' fmt':''}"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-aa" id="nt_aa" aria-label="Formatação do texto" title="Mostrar ou esconder a formatação" aria-pressed="${ntFmtOn()}" onclick="ntFmtAlterna(this)">Aa</button><button type="button" class="b s nt-busca-bt" aria-label="Buscar" title="Buscar" onclick="bgAbre()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.atlas?NT_ATLAS:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">↗</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.atlas?`<div id="nt_raiz" class="nt-atlas-raiz"><div class="card"><p class="mut">Carregando Atlas…</p></div></div>`:NT.prel?`<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-titulo-wrap">${latTrilha}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(NT.paginaDados?.titulo||'')}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}`}</div></div></div>`;
 }
 
 // ===== Páginas (1.41): bloco-link, dados, painel flutuante, barra lateral =====
@@ -4492,7 +5235,7 @@ function ntPastaSalva(){
   ntLateralPinta();
 }
 function ntPastaExclui(id){if(ntPastasMuda(l=>{const i=l.findIndex(p=>p.id===id);if(i>=0)l.splice(i,1)}))NT.pastaForm=null;ntLateralPinta()}
-function ntPastaAlterna(id){const l=ntLsLista(NT_PT_FECHADAS)||[],i=l.indexOf(id);if(i<0)l.push(id);else l.splice(i,1);try{localStorage.setItem(NT_PT_FECHADAS,JSON.stringify(l))}catch(e){}ntLateralPinta()}
+function ntPastaAlterna(id){if(id==='atlas-vivo-pasta'){const atual=NT.atlasPastaAberta!==undefined?!!NT.atlasPastaAberta:!!NT.atlas;NT.atlasPastaAberta=!atual;ntLateralPinta();return}const l=ntLsLista(NT_PT_FECHADAS)||[],i=l.indexOf(id);if(i<0)l.push(id);else l.splice(i,1);try{localStorage.setItem(NT_PT_FECHADAS,JSON.stringify(l))}catch(e){}ntLateralPinta()}
 function ntPastaMove(id,ref,depois){ntPastasMuda(l=>{const a=l.find(p=>p.id===id);if(!a)return;const sec=l.filter(p=>p.id!==id).sort(ntPgOrdem);let i=sec.findIndex(p=>p.id===ref);if(i<0)i=sec.length;else if(depois)i++;sec.splice(i,0,a);sec.forEach((p,n)=>{if(p.ordem!==(n+1)*10){p.ordem=(n+1)*10;p.atualizado=ntAgora()}})})}
 function ntPaginaPasta(id,pasta){
   if(pasta&&!ntPastas().some(p=>p.id===pasta))return false;
@@ -4539,6 +5282,163 @@ function ntPaginaMove(id,ref,depois,pasta){
 // laudos-tutu-dados em tempo de execução (build/preliminares.js). Não existe em SyncNotas: sem editor, sem menu, sem exclusão, sem sincronização.
 const NT_PREL='preliminares';
 const NT_LAUDOS='banco-laudos';
+const NT_ATLAS='atlas-vivo';
+const NT_ATLAS_AREAS=['Gastrointestinal e Fígado','Mama','Ginecopatologia','Uropatologia','Pulmão e Mediastino','Cabeça & Pescoço e Tireoide','Dermatopatologia','Hematopatologia','Partes Moles e Osso','Neuropatologia','Geral'];
+function ntAtlasOrdemAreas(){
+  let ord=SM.d?.notasAtlas?.ordemAreas;
+  if(!Array.isArray(ord)||!ord.length){
+    try{ord=JSON.parse(localStorage.getItem('pato_notas_atlas_v1')||'null')?.ordemAreas}catch(e){ord=null}
+  }
+  const validas=Array.isArray(ord)?ord.filter(a=>NT_ATLAS_AREAS.includes(a)):[];
+  for(const a of NT_ATLAS_AREAS)if(!validas.includes(a))validas.push(a);
+  return validas;
+}
+function ntAtlasNomeArea(ar){
+  const n=SM.d?.notasAtlas?.nomesAreas?.[ar];
+  return (typeof n==='string'&&n.trim())?n.trim():ar;
+}
+function ntAtlasEditorDesmonta(key){
+  if(!NT._atlasEds)NT._atlasEds=new Map();
+  const fechaUm=k=>{
+    const c=NT._atlasEds.get(k);if(!c)return;
+    NT._atlasEds.delete(k);
+    clearTimeout(c.timer);c.timer=0;clearTimeout(c._barraT);clearTimeout(c._tabT);
+    if(c.idleId&&typeof cancelIdleCallback==='function')cancelIdleCallback(c.idleId);
+    try{if(c.ed&&c.sujo&&c._salvaBloco)c._salvaBloco()}catch(e){}
+    try{c.ed?.destroy()}catch(e){}
+    if(NT._atlasEdAtivo===c){NT._atlasEdAtivo=null;const sl=document.getElementById('nt_barra');if(sl&&c.barra&&sl.contains(c.barra))sl.replaceChildren()}
+    c.ed=null;c.barra?.remove();c.el?.remove();
+  };
+  if(key){fechaUm(key);return}
+  NT._atlasEdGen=(NT._atlasEdGen||0)+1;
+  for(const k of [...NT._atlasEds.keys()])fechaUm(k);
+  NT._atlasEdAtivo=null;
+  const sl=document.getElementById('nt_barra');if(sl&&NT.atlas)sl.replaceChildren();
+}
+function ntAtlasDesmonta(){ntAtlasEditorDesmonta();NT._atlasPgCache?.clear();NT._atlasRaiz=null;try{NT._atlasMod?.desmontarAtlasVivo?.()}catch(e){}}
+async function ntAtlasMonta(){
+  const raiz=document.getElementById('nt_raiz');if(!raiz||!NT.atlas||NT._atlasRaiz===raiz)return;
+  ntAtlasEditorDesmonta();
+  NT._atlasRaiz=raiz;
+  if(!NT._atlasEds)NT._atlasEds=new Map();
+  if(!NT._atlasPgCache)NT._atlasPgCache=new Map();
+  try{
+    const mod=NT._atlasMod||(NT._atlasMod=await import('./atlas/atlas-app.js?v='+encodeURIComponent(window.BCBR_VERSAO||'1')));
+    if(!NT.atlas||!raiz.isConnected)return;
+    await mod.montarAtlasVivo(raiz,{
+      listarPaginas:()=>ntPaginasMeta(),
+      listarPastas:()=>ntPastas(),
+      abrirPagina:async id=>{let p=await SyncNotas.abrirPaginaCache?.(id);if(!p){await SyncNotas.listarPaginas();p=await SyncNotas.abrirPagina(id)}if(p)NT._atlasPgCache.set(id,p);return p},
+      abrirNoPeek:(id)=>ntPeekAbre(id),
+      abrirPaginaInteira:(id)=>ntPainelAbre(id),
+      lerConfig:()=>SM.d?.notasAtlas||null,
+      salvarConfig:cfg=>{if(SM.d)smMudar(d=>{d.notasAtlas=cfg},'notasAtlas')},
+      atualizarLateral:()=>ntLateralPinta(),
+      areaFoco:()=>NT.atlasArea||'',
+      abrirZoom:(u,lista,idx)=>{if(typeof zoom==='function')zoom(u,lista,idx)},
+      toast:t=>{if(typeof toast==='function')toast(t)},
+      desmontarEditorBloco:(key)=>ntAtlasEditorDesmonta(key),
+      salvarTituloBloco:async(aulaId,blocoId,novoTexto)=>{
+        const txt=String(novoTexto||'').trim();if(!txt)return false;
+        let pg=NT._atlasPgCache?.get(aulaId)||await SyncNotas.abrirPaginaCache?.(aulaId);
+        if(!pg){await SyncNotas.listarPaginas();pg=await SyncNotas.abrirPagina(aulaId)}
+        pg=NT._atlasPgCache?.get(aulaId)||pg;
+        if(!pg)return false;
+        const idx=(pg.doc?.blocos||[]).findIndex(b=>b.id===blocoId);if(idx<0)return false;
+        const agora=ntAgora(),blocos=[...(pg.doc?.blocos||[])],b0=blocos[idx],det=b0.conteudo;
+        if(!det||det.type!=='details'||!Array.isArray(det.content))return false;
+        blocos[idx]={...b0,atualizado:agora,conteudo:{...det,content:[{type:'detailsSummary',content:[{type:'text',text:txt}]},det.content[1]]}};
+        const pgAtual={...pg,doc:{v:1,blocos},atualizado:agora};
+        NT._atlasPgCache?.set(aulaId,pgAtual);
+        SyncNotas.salvarPagina(pgAtual);
+        ntMemGuarda(aulaId,pgAtual);
+        NT._atlasMod?.sincronizarAulaLocal?.(aulaId,pgAtual);
+        return true;
+      },
+      montarEditorBloco:async(hostEl,aulaId,blocoId)=>{
+        if(!hostEl||!hostEl.isConnected)return;
+        const key=aulaId+'::'+blocoId;
+        ntAtlasEditorDesmonta(key);
+        let pg=NT._atlasPgCache?.get(aulaId)||await SyncNotas.abrirPaginaCache?.(aulaId);
+        if(!pg){await SyncNotas.listarPaginas();pg=await SyncNotas.abrirPagina(aulaId)}
+        pg=NT._atlasPgCache?.get(aulaId)||pg;
+        if(!NT.atlas||!hostEl.isConnected||hostEl.dataset.atlMontado!=='1')return;
+        if(!pg)return;
+        NT._atlasPgCache?.set(aulaId,pg);
+        const idx=(pg.doc?.blocos||[]).findIndex(b=>b.id===blocoId);
+        if(idx<0)return;
+        const blk=pg.doc.blocos[idx];
+        const corpoOrig=blk?.conteudo?.content?.[1]?.content;
+        if(!Array.isArray(corpoOrig))return;
+        const mini=Object.assign(ntCtx(),{pagina:aulaId,paginaDados:pg});
+        const salvaBloco=()=>{
+          if(!mini.ed)return;
+          clearTimeout(mini.timer);mini.timer=0;mini.sujo=false;
+          const base=NT._atlasPgCache?.get(aulaId)||mini.paginaDados;
+          if(!base)return;
+          const novoCorpo=ntLazyJson(mini)?.content||[];
+          if(!novoCorpo.length)return;
+          const agora=ntAgora();
+          const blocos=[...(base.doc?.blocos||[])];
+          const bIdx=blocos.findIndex(b=>b.id===blocoId);if(bIdx<0)return;
+          const b0=blocos[bIdx],det=b0.conteudo;
+          blocos[bIdx]={...b0,atualizado:agora,conteudo:{...det,content:[det.content[0],{type:'detailsContent',content:novoCorpo}]}};
+          const pgAtual={...base,doc:{v:1,blocos},atualizado:agora};
+          mini.paginaDados=pgAtual;
+          NT._atlasPgCache?.set(aulaId,pgAtual);
+          SyncNotas.salvarPagina(pgAtual);
+          ntMemGuarda(aulaId,pgAtual);
+          NT._atlasMod?.sincronizarAulaLocal?.(aulaId,pgAtual);
+        };
+        mini._salvaBloco=salvaBloco;
+        NT._atlasEds.set(key,mini);
+        ntEditor(mini,corpoOrig.map((n,i)=>({id:blocoId+'_e'+i,atualizado:blk.atualizado,conteudo:n})),salvaBloco);
+        if(!hostEl.isConnected||hostEl.dataset.atlMontado!=='1'){ntAtlasEditorDesmonta(key);return}
+        ntBarra(mini);ntBarraPinta(mini);
+        const ativaBarra=()=>{
+          if(!NT.atlas||!mini.barra)return;
+          if(NT._atlasEdAtivo&&NT._atlasEdAtivo!==mini){
+            const pAnt=NT._atlasEdAtivo.barra?.querySelector('.nt-paleta');if(pAnt)pAnt.hidden=true;
+          }
+          const sl=document.getElementById('nt_barra');
+          if(sl&&sl.firstElementChild!==mini.barra)sl.replaceChildren(mini.barra);
+          NT._atlasEdAtivo=mini;
+          ntBarraPinta(mini);
+        };
+        mini.ed.on('focus',ativaBarra);
+        mini.ed.on('blur',()=>{if(mini.sujo)salvaBloco()});
+        mini.el.addEventListener('pointerdown',ativaBarra);
+        hostEl.replaceChildren(mini.el);
+        const sl=document.getElementById('nt_barra');
+        if(sl&&!sl.firstElementChild)ativaBarra();
+      },
+    });
+  }catch(e){
+    if(raiz.isConnected)raiz.innerHTML=`<div class="card"><p class="mut">Erro ao carregar Atlas: ${esc(e.message)}</p></div>`;
+  }
+}
+function ntAtlasAbre(area=''){
+  if(!SM.d)return;
+  const alvoArea=String(area||'');
+  if(NT.atlas&&NT._atlasMod?.definirAreaFoco&&document.getElementById('nt_raiz')?.isConnected){
+    NT.atlasArea=alvoArea;
+    document.title=NT.atlasArea?`${NT.atlasArea} — Atlas Vivo`:'Atlas Vivo';
+    NT._atlasMod.definirAreaFoco(NT.atlasArea);
+    document.querySelectorAll('#nt_lat .nt-pg-it[data-pg^="atlas-vivo"]').forEach(el=>{
+      const ar=el.dataset.atlasArea||'';
+      el.classList.toggle('on',NT.atlas&&ar===NT.atlasArea);
+    });
+    return;
+  }
+  ntAntes();ntLaudosDesmonta();NT.visita=(NT.visita||0)+1;
+  NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
+  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.prel=false;NT.laudos=false;NT.atlas=true;NT.atlasArea=alvoArea;
+  document.title=NT.atlasArea?`${NT.atlasArea} — Atlas Vivo`:'Atlas Vivo';
+  try{localStorage.setItem('pato_ultima_pagina',NT_ATLAS)}catch(e){}
+  if(typeof history!=='undefined')history.replaceState(null,'',ntAbaUrl(NT_ATLAS));
+  if(typeof go==='function'&&tela!=='notas')go('notas');else if(typeof render==='function')render();
+}
+function ntAtlasClique(e,area=''){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button){ntAntes();return true}ntLateralFechaMovel();document.querySelector('.nt-corpo')?.classList.remove('lat-hover');ntAtlasAbre(area);return false}
 function ntLaudosDesmonta(){NT._laudosRaiz=null;try{NT._laudosMod?.desmontarBancoLaudos?.()}catch(e){}}
 async function ntLaudosMonta(){
   const raiz=document.getElementById('nt_raiz');if(!raiz||!NT.laudos||NT._laudosRaiz===raiz)return;
@@ -4572,9 +5472,9 @@ async function ntLaudosMonta(){
   }
 }
 function ntLaudosAbre(){
-  if(!SM.d)return;ntAntes();NT.visita=(NT.visita||0)+1;
+  if(!SM.d)return;ntAntes();ntAtlasDesmonta();NT.visita=(NT.visita||0)+1;
   NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
-  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.prel=false;NT.laudos=true;
+  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.prel=false;NT.atlas=false;NT.laudos=true;
   document.title='Banco de Laudos';
   try{localStorage.setItem('pato_ultima_pagina',NT_LAUDOS)}catch(e){}
   if(typeof history!=='undefined')history.replaceState(null,'',ntAbaUrl(NT_LAUDOS));
@@ -4582,9 +5482,9 @@ function ntLaudosAbre(){
 }
 function ntLaudosClique(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button){ntAntes();return true}ntLaudosAbre();return false}
 function ntPrelAbre(){
-  if(!SM.d)return;ntAntes();ntLaudosDesmonta();NT.visita=(NT.visita||0)+1;
+  if(!SM.d)return;ntAntes();ntLaudosDesmonta();ntAtlasDesmonta();NT.visita=(NT.visita||0)+1;
   NT._progId=(NT._progId||0)+1;NT._progResto=null;NT._progFlush=null;
-  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.laudos=false;NT.prel=true;
+  NT.ed?.destroy();NT.ed=null;NT.el=null;NT.barra=null;NT.shown=null;NT.pagina=null;NT.paginaDados=null;NT.erro='';NT.carregando=false;NT.sujo=false;NT.latMov=false;NT.laudos=false;NT.atlas=false;NT.prel=true;
   document.title='Preliminares';
   try{localStorage.setItem('pato_ultima_pagina',NT_PREL)}catch(e){}
   if(typeof history!=='undefined')history.replaceState(null,'',ntAbaUrl(NT_PREL));
@@ -4596,7 +5496,7 @@ let ntPeekVoltou=false;
 function ntPeekMsg(c,t){if(c.msgEl)c.msgEl.textContent=t}
 async function ntPeekAbre(id,pilha=[]){
   if(!SM.d||!id)return;
-  if(id===NT_PREL||id===NT_LAUDOS){ntPeekFecha();ntPainelAbre(id);return}
+  if(id===NT_PREL||id===NT_LAUDOS||id===NT_ATLAS){ntPeekFecha();ntPainelAbre(id);return}
   if(id===NT.pagina){toast('Esta página já está aberta atrás do painel.');return}
   if(!window.TT)return;
   const tinha=!!NP,hist=tinha?NP.hist:false;ntPeekDesmonta(true);
@@ -4701,7 +5601,8 @@ document.addEventListener('keydown',e=>{
 async function ntPainelAbre(id,bloco,op={}){
   if(id===NT_PREL){ntPrelAbre();return}
   if(id===NT_LAUDOS){ntLaudosAbre();return}
-  if(!SM.d)return;ntLateralFechaMovel();ntLaudosDesmonta();NT.laudos=false;NT.prel=false;ntAntes();const visita=(NT.visita||0)+1;NT.visita=visita;
+  if(id===NT_ATLAS){ntAtlasAbre();return}
+  if(!SM.d)return;ntLateralFechaMovel();ntLaudosDesmonta();ntAtlasDesmonta();NT.laudos=false;NT.prel=false;NT.atlas=false;ntAntes();const visita=(NT.visita||0)+1;NT.visita=visita;
   // 1.79: guarda o lugar da página que está saindo (pilha de Voltar) e o doc dela em memória
   const sai=NT.pagina&&NT.ed&&NT.pagina!==id?ntNavSnap():null;
   if(NT.pagina&&NT.paginaDados&&NT.ed)ntMemGuarda(NT.pagina,NT.paginaDados);
@@ -4896,11 +5797,14 @@ function ntLateralHtml(){
   };
   const fechadas=ntLsLista(NT_PT_FECHADAS)||[];
   const norm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+  const areasOrd=ntAtlasOrdemAreas();
+  const atlasAberta=NT.atlasPastaAberta!==undefined?!!NT.atlasPastaAberta:!!NT.atlas;
+  const pastaAtlasHtml=`<section class="nt-pt nt-pt-atlas" data-pasta="atlas-vivo-pasta"><div class="nt-pt-cab"><button type="button" class="nt-pt-nome" aria-expanded="${atlasAberta}" onclick="ntPastaAlterna('atlas-vivo-pasta')"><svg class="nt-pt-ch" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Atlas Vivo</span><span class="nt-pt-n">${areasOrd.length+1} páginas</span></button></div><div class="nt-pg-lista" data-sec="atlas" data-pasta="atlas-vivo-pasta"${atlasAberta?'':' hidden'}><div class="nt-pg-it nt-pg-prel${NT.atlas&&!NT.atlasArea?' on':''}" data-pg="${NT_ATLAS}" data-atlas-area="" data-esp="1"><a class="nt-pg-nome" href="${esc(ntAbaUrl(NT_ATLAS))}" draggable="false" title="Atlas Completo (Organizar aulas e áreas)" onclick="return ntAtlasClique(event,'')">Atlas Completo</a></div>${areasOrd.map(ar=>`<div class="nt-pg-it nt-pg-prel${NT.atlas&&NT.atlasArea===ar?' on':''}" data-pg="${NT_ATLAS}:${esc(ar)}" data-atlas-area="${esc(ar)}" data-esp="1"><a class="nt-pg-nome" href="${esc(ntAbaUrl(NT_ATLAS))}" draggable="false" onclick="return ntAtlasClique(event,'${esc(ar)}')">${esc(ntAtlasNomeArea(ar))}</a></div>`).join('')}</div></section>`;
   const itensDe=(xs)=>{
     return xs.map(x=>item(x)).join('');
   };
   const pastas=[...ntPastas()].filter(f=>{const t=todas.filter(x=>ntPastaDa(x)===f.id);return !(t.length&&t.every(x=>x.oculta))}).sort(ntPgOrdem).map(p=>`<section class="nt-pt" data-pasta="${esc(p.id)}"><div class="nt-pt-cab"><button type="button" class="nt-pt-nome" aria-expanded="${!fechadas.includes(p.id)}" onclick="ntPastaAlterna('${esc(p.id)}')"><svg class="nt-pt-ch" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(p.titulo)}</span><span class="nt-pt-n">${(n=>n===1?'1 página':n+' páginas')(todas.filter(x=>!x.oculta&&ntPastaDa(x)===p.id).length)}</span></button><button type="button" class="nt-pt-ic" title="Renomear pasta" aria-label="Renomear pasta" onclick="ntPastaForm('${esc(p.id)}','renomear')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12l-2.8.8.8-2.8 7.7-7.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt-pt-ic nt-pt-del" title="Excluir pasta" aria-label="Excluir pasta" onclick="ntPastaForm('${esc(p.id)}','excluir')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.8 4.2h10.4M6 4.2V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2m-5.8 0 .6 8.3a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${form(p.id)}<div class="nt-pg-lista" data-sec="pg" data-pasta="${esc(p.id)}"${fechadas.includes(p.id)?' hidden':''}>${itensDe(res.filter(x=>ntPastaDa(x)===p.id))||'<p class="mut nt-pg-vazio">Pasta vazia</p>'}</div></section>`).join('');
-  return `<div class="nt-lat-cab"><b>Páginas</b><button type="button" class="nt-lat-x" onclick="ntLateralAlterna()" aria-label="Fechar a lista de páginas">✕</button></div><div class="nt-lat-acoes"><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastas}</div>`;
+  return `<div class="nt-lat-cab"><b>Páginas</b><button type="button" class="nt-lat-x" onclick="ntLateralAlterna()" aria-label="Fechar a lista de páginas">✕</button></div><div class="nt-lat-acoes"><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastaAtlasHtml}${pastas}</div>`;
 }
 function ntLateralPinta(){
   if(NTD)return;const el=document.getElementById('nt_lat');if(!el)return;
@@ -4911,18 +5815,19 @@ function ntLateralPinta(){
 }
 // Arrastar (mouse: segurando o item e movendo; toque: pela alça ⋮⋮). O alvo é decidido pelo meio das linhas da mesma seção.
 let NTD=null,ntEngole=false;
+const ntEhEspId=id=>id===NT_PREL||id===NT_LAUDOS||id===NT_ATLAS||String(id||'').startsWith(NT_ATLAS+':');
 function ntArrastoMarca(){
   const d=NTD;if(!d)return null;
   document.querySelectorAll('#nt_lat .alvo-antes,#nt_lat .alvo-depois,#nt_lat .alvo-pasta').forEach(x=>x.classList.remove('alvo-antes','alvo-depois','alvo-pasta'));
-  const ehEsp=d.id===NT_PREL||d.id===NT_LAUDOS;
+  const ehEsp=ntEhEspId(d.id);
   if(!d.pasta&&!ehEsp){
     const el=document.elementFromPoint(d.x,d.y),cab=el?.closest('.nt-pt-cab'),lista=el?.closest('.nt-pg-lista');
-    if(cab){const pasta=cab.parentElement.dataset.pasta;cab.classList.add('alvo-pasta');return {pasta}}
-    if(lista&&lista.dataset.sec===d.lista.dataset.sec)d.destino=lista;else d.destino=d.lista;
+    if(cab&&!cab.parentElement.classList.contains('nt-pt-atlas')){const pasta=cab.parentElement.dataset.pasta;cab.classList.add('alvo-pasta');return {pasta}}
+    if(lista&&lista.dataset.sec===d.lista.dataset.sec&&!lista.closest('.nt-pt-atlas'))d.destino=lista;else d.destino=d.lista;
   }else if(ehEsp){
     d.destino=d.lista;
   }
-  const dest=d.pasta?d.lista:d.destino||d.lista,outros=[...dest.children].filter(x=>x!==d.it&&x.matches(d.pasta?'.nt-pt':'.nt-pg-it'));
+  const dest=d.pasta?d.lista:d.destino||d.lista,outros=[...dest.children].filter(x=>x!==d.it&&x.matches(d.pasta?'.nt-pt:not(.nt-pt-atlas)':'.nt-pg-it'));
   if(!outros.length){dest.classList.add('alvo-pasta');return d.pasta?null:{pasta:dest.dataset.pasta}}
   const ref=outros.find(x=>{const r=x.getBoundingClientRect();return d.y<r.top+r.height/2}),alvo=ref||outros[outros.length-1];
   alvo.classList.add(ref?'alvo-antes':'alvo-depois');return {ref:d.pasta?alvo.dataset.pasta:alvo.dataset.pg,depois:!ref,...(!d.pasta&&dest.dataset.sec!=='fix'?{pasta:dest.dataset.pasta}:{})};
@@ -4933,14 +5838,14 @@ function ntArrastoFim(aplica){
   if(d.ativo){ntEngole=true;setTimeout(()=>{ntEngole=false},100);if(aplica&&d.alvo){
     if(d.pasta)ntPastaMove(d.id,d.alvo.ref,d.alvo.depois);
     else{
-      const dest=d.destino||d.lista,ehEsp=d.id===NT_PREL||d.id===NT_LAUDOS;
+      const dest=d.destino||d.lista,ehEsp=ntEhEspId(d.id);
       if(ehEsp||dest.querySelector('[data-esp="1"]')){
         const ids=[...dest.querySelectorAll(':scope > .nt-pg-it')].map(el=>el.dataset.pg).filter(x=>x&&x!==d.id);
         let idx=d.alvo.ref?ids.indexOf(d.alvo.ref):ids.length;if(idx<0)idx=ids.length;else if(d.alvo.depois)idx++;
         ids.splice(idx,0,d.id);ntOrdemEspSalva(dest.dataset.pasta||'',ids);
         if(ehEsp)ntLateralPinta();
         else{
-          const normIds=ids.filter(x=>x!==NT_PREL&&x!==NT_LAUDOS),pos=normIds.indexOf(d.id);
+          const normIds=ids.filter(x=>!ntEhEspId(x)),pos=normIds.indexOf(d.id);
           const refN=pos>0?normIds[pos-1]:normIds[pos+1]||null;
           ntPaginaMove(d.id,refN,pos>0,d.alvo.pasta);
         }
@@ -4949,7 +5854,7 @@ function ntArrastoFim(aplica){
   }else ntLateralPinta()}
 }
 document.addEventListener('pointerdown',e=>{
-  const it=e.target.closest?.('.nt-pg-it,.nt-pt-cab');if(!it||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('button:not(.nt-pt-nome),input,select'))return;
+  const it=e.target.closest?.('.nt-pg-it,.nt-pt-cab');if(!it||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('button:not(.nt-pt-nome),input,select')||it.closest('.nt-pt-atlas'))return;
   if(e.pointerType!=='mouse')return;
   const pasta=it.matches('.nt-pt-cab'),linha=pasta?it.parentElement:it;
   NTD={it:linha,pasta,id:pasta?linha.dataset.pasta:it.dataset.pg,lista:linha.parentElement,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,pid:e.pointerId,ativo:false,alvo:null};
@@ -5011,7 +5916,7 @@ document.addEventListener('keydown',e=>{
 },true);
 // Clicar fora fecha o menu da alça e a paleta de cores.
 document.addEventListener('pointerdown',e=>{
-  for(const c of [NT,NP]){
+  for(const c of [NT,NP,NT._atlasEdAtivo]){
     if(c?.menuEl&&!c.menuEl.hidden&&!e.target.closest?.('.nt-menu-bloco,.nt-alca'))c.menuEl.hidden=true;
     const pal=c?.barra?.querySelector('.nt-paleta');if(pal&&!pal.hidden&&!e.target.closest?.('.nt-paleta,[data-m="cor"]'))pal.hidden=true;
   }
@@ -5436,6 +6341,13 @@ function ntRubberPos(v,node,ini,q){
       return;
     }
     if(ntEhItem(n)){
+      if(n.firstChild?.type.name==='details'&&n.firstChild.childCount===2){
+        const det=n.firstChild;
+        if(cruza(v.nodeDOM(p+2)))return void out.push(p);
+        const detDom=v.nodeDOM(p+1);
+        if(detDom instanceof Element&&detDom.classList.contains('is-open'))anda(det.lastChild,p+2+det.firstChild.nodeSize+1,0);
+        return anda(n,p+1,1);
+      }
       if(cruza(v.nodeDOM(p+1)))return void out.push(p);
       return anda(n,p+1,1);
     }

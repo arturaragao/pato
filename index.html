@@ -1387,6 +1387,66 @@ main:has(.nt.larga){max-width:100%}
   body .nt-topo .b,body .nt-topo .nt-inicio,body .nt-topo .nt-busca-bt,body .nt-barra button{min-height:34px;min-width:34px}
 }
 .nt-barra button svg.nt-ic{display:block;width:18px;height:18px}
+
+/* 2.0.0: indicadores de arrasto de blocos + Atlas Vivo */
+.nt-pm [data-type="details"].alvo-toggle>.nt-tgl-c>summary,.nt-pm [data-type="details"].alvo-toggle>.nt-tgl-c>[data-type="detailsSummary"]{background:color-mix(in srgb,var(--pri) 14%,transparent);border-radius:6px;outline:1px dashed var(--pri)}
+.nt-drop-lin{position:absolute;z-index:25;height:2px;background:var(--pri);border-radius:2px;pointer-events:none;transition:left .06s ease-out,top .06s ease-out,width .06s ease-out}
+.nt-drop-lin::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--pri)}
+.nt-drop-lin[data-label]::after{content:attr(data-label);position:absolute;right:0;top:-20px;padding:1px 6px;border-radius:4px;background:var(--pri);color:var(--on-pri,#fff);font-size:.7rem;font-weight:600;line-height:1.4;white-space:nowrap}
+.nt-drop-lin[hidden]{display:none}
+.nt-ed.nt-arrastando .prosemirror-dropcursor-block,.nt-ed.nt-arrastando .prosemirror-dropcursor-inline{display:none!important}
+.nt-plink.alvo-bloco,.nt-pm p.nt-p-link.alvo-bloco>a{outline:2px solid var(--pri);background:var(--card2)}
+
+.atl-pag{max-width:780px;margin:0 auto;padding:2px 0 60px}
+.atl-head{margin-bottom:14px}
+.atl-h1{margin:0 0 10px}
+.atl-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.atl-busca{flex:1 1 200px;padding:6px 10px;border-radius:8px;border:1px solid var(--bd);background:transparent;color:var(--tx);font-size:.92rem}
+.atl-org-bt{padding:6px 12px;border-radius:8px;border:1px solid var(--bd);background:transparent;color:var(--tx);font-size:.86rem;font-weight:600;cursor:pointer}
+.atl-org-bt:hover,.atl-org-bt.on{background:var(--card2)}
+.atl-meta-lin{margin-top:6px;font-size:.82rem;color:var(--mut)}
+.atl-arvore{display:flex;flex-direction:column;gap:2px}
+.atl-tgl{margin:2px 0;padding:0;border:none;background:transparent}
+.atl-tgl>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:3px 2px;border-radius:6px;font-size:1rem;line-height:1.48;color:var(--tx);user-select:none}
+.atl-tgl>summary::-webkit-details-marker{display:none}
+.atl-tgl>summary::before{content:'▶';font-size:.66em;color:var(--mut);flex-shrink:0;transition:transform .12s ease;display:inline-block;transform:translateY(-1px)}
+.atl-tgl[open]>summary::before{transform:rotate(90deg) translateX(-1px)}
+.atl-tgl>summary:hover{background:color-mix(in srgb,var(--tx) 5%,transparent)}
+.atl-alca{display:inline-flex;align-items:center;justify-content:center;width:14px;font-size:.82rem;color:var(--mut);opacity:0;cursor:grab;user-select:none;touch-action:none;flex-shrink:0;transition:opacity .12s ease}
+.atl-tgl>summary:hover .atl-alca,.atl-alca:active{opacity:.75}
+.atl-tgl.atl-arrastando{opacity:.45}
+.atl-tgl.atl-alvo-antes>summary{box-shadow:inset 0 2px 0 var(--pri)}
+.atl-tgl.atl-alvo-depois>summary{box-shadow:inset 0 -2px 0 var(--pri)}
+.atl-sum-txt{flex:1 1 auto;min-width:0}
+.atl-sum-txt.atl-editando-tit{user-select:text;cursor:text;outline:none;background:color-mix(in srgb,var(--pri) 8%,transparent);border-radius:4px;padding:0 4px}
+.atl-tgl-area>summary{font-size:1.08rem;padding:5px 2px}
+.atl-tgl-pilar>summary{font-weight:600;color:var(--tx)}
+.atl-tgl-body{padding:2px 0 4px 18px}
+.atl-count{font-size:.78rem;color:var(--mut);font-weight:400;margin-left:4px;flex-shrink:0}
+.atl-contrib{margin:2px 0 6px;padding:0;border:none}
+.atl-origem{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.76rem;color:var(--mut);opacity:.68;padding:0 0 0 22px;margin:2px 0 0}
+.atl-origem:hover{opacity:1}
+.atl-link-bt{padding:2px 7px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--mut);font-size:.78rem;cursor:pointer}
+.atl-link-bt:hover{border-color:var(--bd);color:var(--tx);background:var(--card2)}
+.atl-link-bt:disabled{opacity:.35;cursor:default}
+.atl-ed-host{margin:0;padding:0;border:none;border-radius:0;background:transparent}
+.atl-ed-host .nt-ed{background:transparent;min-height:0!important}
+.atl-ed-host .nt-pm{min-height:0!important;padding:2px 0 4px 20px;background:transparent}
+.atl-org-painel{margin:8px 0 18px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--card)}
+.atl-org-lista{display:flex;flex-direction:column;gap:4px}
+.atl-org-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 4px;border-radius:6px}
+.atl-org-row:hover{background:var(--card2)}
+.atl-check input{width:16px;height:16px;accent-color:var(--pri);cursor:pointer;vertical-align:middle}
+.atl-org-tit{flex:1 1 200px;font-size:.92rem;font-weight:500}
+.atl-org-meta{font-size:.78rem;color:var(--mut)}
+.atl-area-sel{padding:3px 6px;border-radius:6px;border:1px solid var(--bd);background:transparent;color:var(--tx);font-size:.82rem}
+.atl-org-extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--bd)}
+.atl-org-extra select{flex:1 1 220px;padding:5px 8px;border-radius:6px;border:1px solid var(--bd);background:transparent;color:var(--tx)}
+.atl-ord-areas{margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)}
+.atl-ord-titulo{font-size:.8rem;font-weight:600;color:var(--mut);margin-bottom:6px}
+.atl-ord-lista{display:flex;flex-wrap:wrap;gap:6px}
+.atl-ord-row{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);font-size:.84rem}
+.atl-ord-nome{font-weight:500;margin-right:2px}
 /* 1.89.0: seletor em cascata "Selecionar temas" (Estudar e Flashcards) */
 .cas{position:relative;display:inline-block}
 .cas-fundo{display:none}
@@ -1677,7 +1737,7 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 .marcos{display:flex;flex-wrap:wrap;gap:8px}.marco{font:600 .82rem var(--fb);border:1px dashed var(--bd);border-radius:99px;padding:5px 12px;color:var(--mut)}.marco.on{border:1px solid color-mix(in srgb,var(--warn) 60%,var(--bd));color:var(--tx);background:color-mix(in srgb,var(--warn) 14%,var(--card))}.marco.on{}
 .pnw{border:1px dashed color-mix(in srgb,var(--pri) 45%,var(--bd));border-radius:16px;padding:8px;margin-bottom:14px}.pnw .card{margin-bottom:0}.pnbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 6px 8px}.pnbar span{display:flex;gap:6px}.pnbar button{padding:5px 12px;font-size:.82rem}.pnc{pointer-events:none;opacity:.85;max-height:150px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
 </style>
-<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v1.9.5</small></div>
+<header><div class="hb"><div class="brand"><svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#5e4a96"/><path fill-rule="evenodd" d="M30 12H52C65 12 74 21 74 33C74 45 65 54 52 54H44V84H30ZM44 23H51C56 23 60 27 60 33C60 39 56 43 51 43H44Z" fill="#f6f4fa"/><path d="M73 29L86 33L73 37Z" fill="#f2a37f"/><circle cx="64" cy="24" r="2.8" fill="#5e4a96"/><path d="M40 12C39 6 44 4 47 8" fill="none" stroke="#f6f4fa" stroke-width="4" stroke-linecap="round"/><rect x="63" y="59" width="9" height="11" rx="1.5" fill="#c9bff0"/><rect x="65" y="70" width="5" height="4" fill="#a493d6"/><rect x="53" y="76" width="40" height="4" rx="2" fill="#c9bff0"/><rect x="59" y="73.5" width="20" height="2.5" rx="1" fill="#ffffff"/><circle cx="67.5" cy="74.7" r="1.6" fill="#ef9fbb"/><rect x="71" y="80" width="5" height="5" fill="#a493d6"/><rect x="60" y="85" width="27" height="5" rx="2.5" fill="#a493d6"/></svg>Pato<small class="versao">v2.0.0</small></div>
 <div class="hr"><button type="button" id="rd_sync" onclick="rdSyncAbre()" aria-live="polite">Aguardando</button><span id="sync" class="local" onclick="rdSyncAbre()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();rdSyncAbre()}" role="button" tabindex="0"><i></i><span>Local</span></span><button type="button" id="of_btn" class="tg of-btn" onclick="ofAlterna()" title="Baixar offline · calculando…" aria-label="Baixar offline" aria-pressed="false" data-estado="off"></button><button class="tg" id="tg" onclick="ciclaTema()"></button><button type="button" class="tg cfg-ic" id="cfg_btn" onclick="go('config')" title="Configurações" aria-label="Configurações"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></div>
 <div class="rd-topo"><button type="button" id="rd_aviso" class="rd-erro" onclick="rdPerdasAbre()" hidden></button></div><nav id="nav"></nav><div id="rd_faixa" class="rd-faixa" role="alert" hidden></div></header>
 <main id="app"></main>
@@ -1685,5 +1745,5 @@ kbd{background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;font:600 .72
 <script src="vendor/tiptap.js"></script>
 <div id="zoom" hidden><div id="zbar"><button onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><span id="zinfo"></span><button onclick="zStep(1)" aria-label="Próxima imagem">›</button><button onclick="zScale(1/1.4)" aria-label="Diminuir">−</button><button onclick="zScale(1.4)" aria-label="Aumentar">+</button><button onclick="zFit()">Ajustar</button><button onclick="zClose()">Fechar</button></div><div id="zst"><button type="button" class="znav zprev" onclick="zStep(-1)" aria-label="Imagem anterior">‹</button><img id="zimg" alt="" draggable="false"><button type="button" class="znav znext" onclick="zStep(1)" aria-label="Próxima imagem">›</button><div id="zcap" hidden></div></div></div>
 
-<script>window.BCBR_VERSAO="1.9.5"</script><script src="shim.js?v=1.9.5"></script>
+<script>window.BCBR_VERSAO="2.0.0"</script><script src="shim.js?v=2.0.0"></script>
 </body></html>

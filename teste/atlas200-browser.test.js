@@ -1,0 +1,122 @@
+// Pato 2.0.0 no Chrome (servidor --simulado, dados fictícios):
+// (1) Pasta dedicada "Atlas Vivo" na barra lateral com "Atlas Completo" + áreas de Patologia reordenáveis.
+// (2) Clicar numa área abre o Atlas focado nela (h1 da área e pilares diretos).
+// (3) Abrir um tópico monta o editor Tiptap automaticamente (sem Editar/Concluir, fundo transparente) com barra no #nt_barra do topo e auto-save na aula original.
+// (4) Foto 2: fechar toggle interno dentro do editor do Atlas não trava minHeight.
+// (5) Arrasto de área pela alça .atl-alca + clique-e-segurar (>=350ms) para editar título do tópico.
+const { test } = require('node:test'), assert = require('node:assert/strict');
+const { iniciar, espera } = require('./chrome-util.js');
+
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('Pato 2.0.0: Atlas Vivo de Patologia, pasta lateral, editor vivo, Foto 2 e arrasto', { timeout: 120000 }, async t => {
+  const C = await iniciar({ porta: 8829, env: { BCBR_QS: '10' } });
+  t.after(() => C.fim());
+  const { ev, ate, tg } = C;
+
+  await C.abre('notas');
+  await ate("typeof NT!=='undefined'&&!!NT.ed&&!NT.carregando");
+
+  const img = { type: 'image', attrs: { src: 'data:image/png;base64,' + PNG_B64 } };
+
+  await ev(`(async () => {
+    ntPastasMuda(l => {
+      l.push({ id: 'p_acc', titulo: 'AC Camargo', ordem: 10 });
+    });
+    const cria = async (id, titulo, blocos) => {
+      const p = { id, titulo, pasta: 'p_acc', oculta: true, criado: ntAgora(), atualizado: ntAgora(), doc: { v: 1, blocos: blocos.map((b, i) => ({ id: id + '_b' + i, atualizado: ntAgora(), conteudo: { ...b, attrs: { ...(b.attrs || {}), id: id + '_b' + i } } })) } };
+      await SyncNotas.salvarPagina(p);
+      return p;
+    };
+    await cria('acc_figado', 'Tumores Hepáticos e CHC', [
+      ${JSON.stringify(tg('CHC Macrotrabecular Maciço', tg('Lâmina H&E trabecular', img)))}
+    ]);
+    await cria('acc_mama', 'Carcinoma de Mama', [
+      {
+        type: 'details',
+        content: [
+          { type: 'detailsSummary', content: [{ type: 'text', text: 'Carcinoma ' }, { type: 'text', text: 'Ductal', marks: [{ type: 'bold' }] }, { type: 'text', text: ' Invasivo' }] },
+          { type: 'detailsContent', content: [${JSON.stringify(tg('Invasão estromal', img))}] }
+        ]
+      }
+    ]);
+    await SyncNotas.listarPaginas();
+    ntLateralPinta();
+  })()`);
+  await espera(150);
+
+  // 1. Pasta "Atlas Vivo" na barra lateral (abre a pasta)
+  await ev("document.querySelector('#nt_lat [data-pasta=\"atlas-vivo-pasta\"] .nt-pt-nome').click()");
+  const latInfo = await ev(`(() => ({
+    pastaExiste: !!document.querySelector('#nt_lat [data-pasta="atlas-vivo-pasta"]'),
+    itens: [...document.querySelectorAll('#nt_lat [data-pasta="atlas-vivo-pasta"] .nt-pg-nome')].map(e => e.textContent.trim())
+  }))()`);
+  assert.equal(latInfo.pastaExiste, true, 'pasta Atlas Vivo na barra lateral');
+  assert.equal(latInfo.itens[0], 'Atlas Completo');
+  assert.ok(latInfo.itens.includes('Gastrointestinal e Fígado') && latInfo.itens.includes('Mama'));
+
+  // 2. Abre Atlas Completo
+  await ev("document.querySelector('#nt_lat [data-pg=\"atlas-vivo\"] a').click()");
+  await ate("NT.atlas === true && !!document.querySelector('.atl-tgl-area')");
+
+  // Arrasta 1ª área para depois da 2ª
+  const ordAntes = await ev("[...document.querySelectorAll('.atl-tgl-area')].map(e => e.dataset.ordId)");
+  assert.equal(ordAntes.length, 2);
+  await ev(`(() => {
+    const areas = [...document.querySelectorAll('.atl-tgl-area')];
+    const alca = areas[0].querySelector(':scope > summary .atl-alca');
+    const r0 = alca.getBoundingClientRect();
+    const r1 = areas[1].querySelector(':scope > summary').getBoundingClientRect();
+    alca.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: r0.left + 4, clientY: r0.top + 4 }));
+    alca.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: r0.left + 4, clientY: r1.bottom - 2 }));
+    alca.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: r0.left + 4, clientY: r1.bottom - 2 }));
+  })()`);
+  await espera(100);
+  const ordDepois = await ev("[...document.querySelectorAll('.atl-tgl-area')].map(e => e.dataset.ordId)");
+  assert.equal(ordDepois[0], ordAntes[1], 'arrastar área reordenou no Atlas do Pato');
+
+  // 3. Clica em Mama na lateral -> foca em Mama
+  await ev("document.querySelector('#nt_lat [data-atlas-area=\"Mama\"] a').click()");
+  await ate("document.querySelector('.atl-h1')?.textContent.trim() === 'Mama'");
+
+  // 4. Abre pilar e tópico -> editor vivo sem Editar/Concluir, barra em #nt_barra, auto-save em acc_mama
+  await ev("document.querySelector('.atl-tgl-pilar').open = true");
+  await ev("(() => { const t = document.querySelector('.atl-tgl-topico'); t.open = true; t.dispatchEvent(new Event('toggle')); })()");
+  await ate("NT._atlasEds && NT._atlasEds.size >= 1 && !!document.querySelector('.atl-ed-host .ProseMirror')");
+  await ev("(() => { const ed = [...NT._atlasEds.values()][0].ed; ed.chain().focus().insertContent({ type: 'paragraph', content: [{ type: 'text', text: 'Auto-salvo Pato 2.0' }] }).run(); })()");
+  await ate("!!document.querySelector('#nt_barra .nt-barra')");
+  await espera(1100);
+
+  const salvoOrig = await ev(`(async () => {
+    const pg = await SyncNotas.abrirPaginaCache('acc_mama');
+    return JSON.stringify(pg.doc.blocos).includes('Auto-salvo Pato 2.0');
+  })()`);
+  assert.equal(salvoOrig, true, 'edição inline auto-salva na página original do Pato');
+
+  // 5. Foto 2: fechar toggle interno dentro do editor não trava minHeight
+  await ev("document.querySelector('.atl-ed-host .nt-seta').click()");
+  const minH = await ev("document.querySelector('.atl-ed-host .nt-ed').style.minHeight");
+  assert.equal(minH, '', 'fechar toggle no Atlas do Pato não trava minHeight');
+
+  // 6. Hold >= 350ms no título do tópico -> edita e salva na página original
+  await ev(`(() => {
+    const s = document.querySelector('.atl-tgl-topico > summary');
+    const r = s.getBoundingClientRect();
+    s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 28, clientY: r.top + 10 }));
+  })()`);
+  await espera(420);
+  await ev(`(() => {
+    const s = document.querySelector('.atl-tgl-topico > summary');
+    s.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    s.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    const sp = s.querySelector('.atl-sum-txt');
+    sp.textContent = 'Carcinoma Ductal Atualizado';
+    sp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  })()`);
+  await espera(150);
+  const titSalvo = await ev(`(async () => {
+    const pg = await SyncNotas.abrirPaginaCache('acc_mama');
+    return JSON.stringify(pg.doc.blocos[0].conteudo.content[0]).includes('Carcinoma Ductal Atualizado');
+  })()`);
+  assert.equal(titSalvo, true, 'título editado por hold-to-edit foi salvo na aula original do Pato');
+});
