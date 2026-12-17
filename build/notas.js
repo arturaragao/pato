@@ -46,7 +46,8 @@ const pgAchar=id=>ntPaginas().find(p=>p.id===id);
 const pgAcharMeta=id=>ntPaginasMeta().find(p=>p.id===id);
 const ntPgOrdem=(a,b)=>(Number(a.ordem)||0)-(Number(b.ordem)||0)||String(a.id).localeCompare(String(b.id));
 const ntPaginaLarga=()=>!!(NT.pagina&&!NT.prel&&!NT.laudos&&(NT.paginaDados?.larga??pgAcharMeta(NT.pagina)?.larga));
-const ntPaginaAtlas=()=>{if(!NT.pagina||NT.prel||NT.laudos)return false;const pid=NT.paginaDados?.pasta??pgAcharMeta(NT.pagina)?.pasta;if(!pid)return false;return (ntPastas().find(f=>f.id===pid)?.titulo||'').trim().toLowerCase()==='atlas'};
+const ntPaginaAtlas=()=>{if(!NT.pagina||NT.prel||NT.laudos||NT.atlas)return false;const pid=NT.paginaDados?.pasta??pgAcharMeta(NT.pagina)?.pasta;if(!pid)return false;return (ntPastas().find(f=>f.id===pid)?.titulo||'').trim().toLowerCase()==='atlas'};
+const ntPaginaAtlasOuAulas=(c=NT)=>{if(c===NT&&NT.atlas)return true;const id=c?.pagina;if(!id)return !!(NT.atlas);const pid=c.paginaDados?.pasta??pgAcharMeta(id)?.pasta;if(!pid)return false;const nome=(ntPastas().find(f=>f.id===pid)?.titulo||'').trim().toLowerCase();return nome==='atlas'||nome==='aulas'};
 const ntAplicaLargura=()=>{const el=document.querySelector('.nt');if(!el)return;el.classList.toggle('larga',ntPaginaLarga());el.classList.toggle('atlas',ntPaginaAtlas())};
 
 // Texto antigo (1.37/1.38) -> blocos do editor: "- "/"• " listas, "> " toggles (recuo = dentro), "[img:arquivo]" imagem, resto parágrafos.
@@ -137,6 +138,7 @@ function ntEhToggleImgJson(n){
   }
   return temImg;
 }
+const ntFechaImgPg=c=>/^notas\s+(rm|tc|usg?|ultra)/i.test(String(c?.paginaDados?.titulo||'').trim());
 function ntAberto(id,padraoAberto=false){
   if(!id)return false;
   const s=ntAbertosLer();
@@ -191,7 +193,7 @@ function ntLazyPoda(c,n,vistos){
   if(!n||!n.content)return n;
   if(n.type==='details'&&n.content.length===2){
     const id=n.attrs?.id,[sum,cont]=n.content;
-    if(id&&!vistos.has(id)&&cont?.type==='detailsContent'&&cont.content?.length&&!(cont.content.length===1&&!cont.content[0].content)&&!ntAberto(id,ntEhToggleImgJson(n))){
+    if(id&&!vistos.has(id)&&cont?.type==='detailsContent'&&cont.content?.length&&!(cont.content.length===1&&!cont.content[0].content)&&!ntAberto(id,ntEhToggleImgJson(n)&&!ntFechaImgPg(c))){
       vistos.add(id);c.lazy.set(id,cont.content);
       return {...n,content:[sum,{...cont,content:[{type:'paragraph'}]}]};
     }
@@ -215,7 +217,7 @@ function ntLazyTr(c,state,tr,{de=0,ate=1e9,id=null,raso=false}={}){
   if(!alvos.length)return false;
   const sch=state.schema;
   for(const [pos,n,i] of alvos.reverse()){
-    let js=c.lazy.get(i);c.lazy.delete(i);
+    let js=c.lazy.get(i);ntPreToggle(c,i);c.lazy.delete(i);
     if(raso){const v=new Set([...c.lazy.keys(),i]);js=js.map(x=>ntLazyPoda(c,x,v))}
     const ini=pos+1+n.firstChild.nodeSize+1;
     tr.replaceWith(ini,ini+n.lastChild.content.size,js.map(j=>sch.nodeFromJSON(j)));
@@ -748,6 +750,8 @@ function ntCopiaRica(c,e,corta){
   if(corta){if(grupo.length)ntBselApaga(v,grupo);else v.dispatch(st.tr.deleteSelection().scrollIntoView())}
   return true;
 }
+const NT_IMG_PADRAO=45;
+function ntImgLarguraPadrao(c){return ntPaginaAtlasOuAulas(c)?100:NT_IMG_PADRAO}
 async function ntInsereImagem(arquivo,pos,c=NT){
   const ed=c.ed;if(!ed||!arquivo)return;
   const posAlvo=pos??ed.state.selection.from;
@@ -757,10 +761,9 @@ async function ntInsereImagem(arquivo,pos,c=NT){
   await ntImgSalvaCache(nome,blob);
   if(!c.ed)return;
   ntImgMarcaEnvio(nome,true);
+  const larg=ntImgLarguraPadrao(c);
   const st=c.ed.state,p=ntPontoImagem(st,posAlvo,c.ed.view),tr=st.tr;
-  const $p=st.doc.resolve(p);let emToggle=false;
-  for(let d=$p.depth;d>0;d--)if($p.node(d).type.name==='details'){emToggle=true;break}
-  const no=st.schema.nodes.image.create({src:'./img/'+nome,...(emToggle?{largura:100}:{})}),antes=tr.doc.resolve(p).nodeBefore;
+  const no=st.schema.nodes.image.create({src:'./img/'+nome,largura:larg}),antes=tr.doc.resolve(p).nodeBefore;
   let posNo=p;
   if(antes?.type.name==='paragraph'&&!antes.content.size){posNo=p-antes.nodeSize;tr.replaceWith(posNo,p,no)}else tr.insert(p,no);
   try{tr.setSelection(TT.pm.state.NodeSelection.create(tr.doc,posNo))}catch(x){}   // 1.67: a imagem recém-anexada fica selecionada
@@ -839,7 +842,7 @@ let ntImgN=0,ntImgT=0;
 function ntImagem(){
   return TT.ext.Image.extend({
     parseHTML(){return [{tag:'img[src^="./img/"]'},{tag:'img[data-nt-src^="./img/"]'}]},   // imagens de fora (Word, páginas) não entram; a cópia 1.56 traz data URL + data-nt-src
-    addAttributes(){return {...this.parent?.(),src:{default:null,parseHTML:el=>el.getAttribute('data-nt-src')||el.getAttribute('src')},largura:{default:null,parseHTML:el=>{const v=parseInt(el.getAttribute('data-largura'),10);return v>=10&&v<=100?v:null},renderHTML:a=>a.largura?{'data-largura':a.largura}:{}}}},
+    addAttributes(){return {...this.parent?.(),src:{default:null,parseHTML:el=>el.getAttribute('data-nt-src')||el.getAttribute('src')},largura:{default:null,parseHTML:el=>{const v=parseInt(el.getAttribute('data-largura'),10);return v>=10&&v<=100?v:null},renderHTML:a=>a.largura?{'data-largura':a.largura}:{}},orig:{default:null,parseHTML:el=>el.getAttribute('data-orig'),renderHTML:a=>a.orig?{'data-orig':a.orig}:{}}}},
     addNodeView(){return ({node,view,getPos})=>{
       const wrap=document.createElement('div');wrap.className='nt-img-wrap';
       const img=document.createElement('img');img.className='nt-img';img.alt='Imagem da nota';img.draggable=false;img.loading='lazy';img.decoding='async';
@@ -870,7 +873,9 @@ function ntImagem(){
         wrap.classList.add('carregando');wrap.classList.remove('erro');
         img.src=srcN;
         if(img.complete&&img.naturalWidth)ok();
-        wrap.style.width=n.attrs.largura?n.attrs.largura+'%':'';
+        const lado=!!n.attrs.largura&&n.attrs.largura<=50;
+        wrap.classList.toggle('lado',lado);
+        wrap.style.width=n.attrs.largura?(lado?`calc(${n.attrs.largura}% - 6px)`:n.attrs.largura+'%'):'';
         img.style.width=n.attrs.largura?'100%':'';
         const env=!!(nome&&NT_IMG_ENVIANDO.has(nome));
         wrap.classList.toggle('enviando',env);
@@ -879,6 +884,10 @@ function ntImagem(){
         else if(!env&&ph)ph.remove();
       };
       pinta(node);let atual=node,limpaArrasto=null;
+      const rec=document.createElement('span');rec.className='nt-img-rec';rec.contentEditable='false';rec.title='Recortar imagem';rec.textContent='✂';
+      rec.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation()});
+      rec.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const pos=typeof getPos==='function'?getPos():null;if(typeof pos==='number')ntRecorte(view,pos,img)});
+      wrap.appendChild(rec);
       for(const c of ['nw','ne','sw','se']){
         const h=document.createElement('span');h.className='nt-img-h';h.dataset.c=c;h.contentEditable='false';
         h.addEventListener('pointerdown',e=>{
@@ -894,7 +903,8 @@ function ntImagem(){
             const minPx=Math.min(60,maxW*0.15);
             const newPx=Math.max(minPx,Math.min(maxW,startW+sign*(ev.clientX-startX)));
             lastPct=Math.max(10,Math.min(100,Math.round((newPx/maxW)*100)));
-            wrap.style.width=lastPct+'%';img.style.width='100%';
+            const lado=lastPct<=50;wrap.classList.toggle('lado',lado);
+            wrap.style.width=lado?`calc(${lastPct}% - 6px)`:lastPct+'%';img.style.width='100%';
           };
           const fim=()=>{
             limpaArrasto?.();limpaArrasto=null;
@@ -919,9 +929,185 @@ function ntImagem(){
         });
         wrap.appendChild(h);
       }
-      return {dom:wrap,ignoreMutation:()=>true,stopEvent:e=>!!(e.target instanceof Element&&(e.target.closest('.nt-img-h')||(wrap.classList.contains('erro')&&e.type==='click'))),update(n){if(n.type!==atual.type)return false;if(n.attrs.src!==atual.attrs.src||n.attrs.largura!==atual.attrs.largura)pinta(n);atual=n;return true},destroy(){limpaArrasto?.();limpaArrasto=null}};
+      return {dom:wrap,ignoreMutation:()=>true,stopEvent:e=>!!(e.target instanceof Element&&(e.target.closest('.nt-img-h,.nt-img-rec')||(wrap.classList.contains('erro')&&e.type==='click'))),update(n){if(n.type!==atual.type)return false;if(n.attrs.src!==atual.attrs.src||n.attrs.largura!==atual.attrs.largura)pinta(n);atual=n;return true},destroy(){limpaArrasto?.();limpaArrasto=null}};
     }},
   }).configure({inline:false,allowBase64:false});
+}
+
+// 2.11.0: imagens grandes seguidas (2+) viram uma só com ‹ n/N ›; roda do mouse ou deslizar troca; ⊞ mostra todas
+const NT_CAR=()=>NT.carKey||(NT.carKey=new TT.pm.state.PluginKey('ntCarrossel'));
+function ntCarGrupos(doc){
+  const out=[];
+  doc.descendants((n,pos)=>{
+    if(!n.childCount||n.isTextblock)return;
+    let run=[];const fecha=()=>{if(run.length>1)out.push(run);run=[]};
+    n.forEach((f,off)=>{const p=pos+1+off;
+      if(f.type.name==='image'&&!(f.attrs.largura&&f.attrs.largura<=50))run.push({pos:p,size:f.nodeSize});else fecha()});
+    fecha();
+  });
+  return out;
+}
+const NT_ICO=(()=>{const v=d=>`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return {esq:v('<path d="M15 6l-6 6 6 6"/>'),dir:v('<path d="M9 6l6 6-6 6"/>'),
+    grade:v('<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>'),
+    junta:v('<rect x="5" y="7" width="14" height="10" rx="2"/><path d="M8 4h8M8 20h8"/>')}})();
+function ntCarDecodifica(view,ini){
+  const run=ntCarGrupos(view.state.doc).find(r=>r[0].pos===ini);if(!run)return;
+  for(const r of run){const img=view.nodeDOM(r.pos)?.querySelector?.('img');if(img&&!img.dataset.ntDec&&img.decode){img.dataset.ntDec='0';img.decode().then(()=>{img.dataset.ntDec='1'}).catch(()=>{delete img.dataset.ntDec})}}
+}
+function ntCarrosselExt(){
+  const {Plugin}=TT.pm.state,{Decoration,DecorationSet}=TT.pm.view,K=NT_CAR();
+  const muda=(view,ini,i)=>{
+    const run=ntCarGrupos(view.state.doc).find(r=>r[0].pos===ini),img=run?.[i]&&view.nodeDOM(run[i].pos)?.querySelector?.('img');
+    const vai=()=>{if(view.isDestroyed)return;const r2=ntCarGrupos(view.state.doc).find(r=>r[0].pos===ini);if(r2&&i<r2.length)view.dispatch(view.state.tr.setMeta(K,{ini,i}))};
+    if(!img?.decode||img.dataset.ntDec==='1')return vai();
+    Promise.race([img.decode().then(()=>{img.dataset.ntDec='1'}).catch(()=>{}),new Promise(r=>setTimeout(r,400))]).then(vai);
+  };
+  return TT.Extension.create({name:'ntCarrossel',addProseMirrorPlugins(){return [new Plugin({key:K,
+    state:{init:()=>({idx:{},todas:{}}),apply(tr,v){
+      let {idx,todas}=v;
+      if(tr.docChanged){const m=(o)=>{const r={};for(const k in o)r[tr.mapping.map(+k)]=o[k];return r};idx=m(idx);todas=m(todas)}
+      const me=tr.getMeta(K);
+      if(me){if('i' in me)idx={...idx,[me.ini]:me.i};if('todas' in me)todas={...todas,[me.ini]:me.todas}}
+      return {idx,todas};
+    }},
+    props:{
+      decorations(st){
+        const {idx,todas}=K.getState(st),d=[];
+        for(const run of ntCarGrupos(st.doc)){
+          const ini=run[0].pos,N=run.length,ab=!!todas[ini],i=Math.min(Math.max(idx[ini]||0,0),N-1);
+          if(!ab)run.forEach((r,j)=>d.push(Decoration.node(r.pos,r.pos+r.size,j===i?{class:'nt-car-at','data-car':String(ini)}:{class:'nt-car-oc'})));
+          const fim=run[N-1].pos+run[N-1].size;
+          d.push(Decoration.widget(fim,(view)=>{
+            const el=document.createElement('div');el.className='nt-car';el.contentEditable='false';
+            el.innerHTML=ab?`<button type="button" class="nt-car-j" data-a="j" title="Juntar numa imagem só">${NT_ICO.junta}<span>Juntar</span></button>`
+              :`<div class="nt-car-p"><button type="button" data-a="-" aria-label="Anterior">${NT_ICO.esq}</button><span>${i+1} / ${N}</span><button type="button" data-a="+" aria-label="Próxima">${NT_ICO.dir}</button></div><button type="button" class="nt-car-t" data-a="t" title="Ver todas" aria-label="Ver todas">${NT_ICO.grade}</button>`;
+            el.addEventListener('mousedown',e=>e.preventDefault());
+            el.addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;e.preventDefault();e.stopPropagation();
+              if(a==='t'||a==='j')view.dispatch(view.state.tr.setMeta(K,{ini,todas:a==='t'}));
+              else muda(view,ini,(i+(a==='+'?1:-1)+N)%N)});
+            return el;
+          },{side:1,key:`car${ini}-${i}-${N}-${ab}`,ignoreSelection:true,stopEvent:()=>true}));
+        }
+        return DecorationSet.create(st.doc,d);
+      },
+      handleDOMEvents:{
+        mouseover(view,e){
+          let w=e.target instanceof Element&&e.target.closest('.nt-car-at, .nt-car');
+          if(w?.classList.contains('nt-car'))while(w&&!w.dataset?.car)w=w.previousElementSibling;
+          if(w?.dataset?.car&&!w._ntDec){w._ntDec=1;ntCarDecodifica(view,+w.dataset.car)}
+          return false},
+        wheel(view,e){
+          const w=e.target instanceof Element&&e.target.closest('.nt-car-at');if(!w||e.ctrlKey)return false;
+          const ini=+w.dataset.car,run=ntCarGrupos(view.state.doc).find(r=>r[0].pos===ini);if(!run)return false;
+          e.preventDefault();
+          const ac=(w._acc||0)+(e.deltaMode?e.deltaY*40:e.deltaY);
+          if(Math.abs(ac)<40){w._acc=ac;return true}
+          w._acc=0;const i=K.getState(view.state).idx[ini]||0,ni=Math.min(Math.max(i+Math.sign(ac),0),run.length-1);
+          if(ni!==i)muda(view,ini,ni);
+          return true;
+        },
+        touchstart(view,e){const w=e.target instanceof Element&&e.target.closest('.nt-car-at');if(w?.dataset?.car&&!w._ntDec){w._ntDec=1;ntCarDecodifica(view,+w.dataset.car)}if(w&&e.touches.length===1)w._tx=[e.touches[0].clientX,e.touches[0].clientY];return false},
+        touchend(view,e){
+          const w=e.target instanceof Element&&e.target.closest('.nt-car-at');if(!w?._tx)return false;
+          const t=e.changedTouches[0],dx=t.clientX-w._tx[0],dy=t.clientY-w._tx[1];w._tx=null;
+          if(Math.abs(dx)<40||Math.abs(dx)<Math.abs(dy)*1.5)return false;
+          const ini=+w.dataset.car,run=ntCarGrupos(view.state.doc).find(r=>r[0].pos===ini);if(!run)return false;
+          const i=K.getState(view.state).idx[ini]||0;muda(view,ini,(i+(dx<0?1:-1)+run.length)%run.length);return true;
+        },
+      },
+    }})]}});
+}
+
+async function ntRecorte(view,pos,imgEl){
+  let bmp;
+  try{bmp=await createImageBitmap(await (await fetch(imgEl.currentSrc||imgEl.src)).blob())}catch(e){toast('Não consegui abrir esta imagem para recortar.');return}
+  let fonte=document.createElement('canvas');fonte.width=bmp.width;fonte.height=bmp.height;fonte.getContext('2d').drawImage(bmp,0,0);
+  const ov=document.createElement('div');ov.className='nt-recorte';
+  ov.innerHTML='<div class="nt-recorte-c"><canvas></canvas><div class="nt-recorte-q"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div>'
+    +'<div class="nt-recorte-b">'+(view.state.doc.nodeAt(pos)?.attrs.orig?'<button type="button" data-a="orig" title="Volta para a imagem antes do recorte">Original</button>':'')+'<button type="button" data-a="aparar">Aparar bordas</button><button type="button" data-a="girar">Girar</button><button type="button" data-a="tudo">Imagem toda</button><button type="button" data-a="cancelar">Cancelar</button><button type="button" data-a="salvar" class="pri">Salvar</button></div>';
+  document.body.appendChild(ov);
+  const cv=ov.querySelector('canvas'),q=ov.querySelector('.nt-recorte-q');
+  let r,esc=1;
+  const desenha=()=>{
+    esc=Math.min(1,(innerWidth*0.92)/fonte.width,(innerHeight*0.78)/fonte.height);
+    cv.width=Math.round(fonte.width*esc);cv.height=Math.round(fonte.height*esc);
+    cv.getContext('2d').drawImage(fonte,0,0,cv.width,cv.height);caixa();
+  };
+  const caixa=()=>Object.assign(q.style,{left:r.x*esc+'px',top:r.y*esc+'px',width:r.w*esc+'px',height:r.h*esc+'px'});
+  const tudo=()=>{r={x:0,y:0,w:fonte.width,h:fonte.height}};
+  tudo();desenha();
+  const fecha=()=>{ov.remove();removeEventListener('keydown',tecla,true)};
+  const tecla=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fecha()}};addEventListener('keydown',tecla,true);
+  let arr=null;
+  ov.querySelector('.nt-recorte-c').addEventListener('pointerdown',e=>{
+    e.preventDefault();const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)/esc,py=(e.clientY-b.top)/esc;
+    const c=e.target.dataset?.c;
+    arr={modo:c||(e.target===q&&!(r.w>=fonte.width-1&&r.h>=fonte.height-1)?'mover':'novo'),px,py,r0:{...r}};
+    if(arr.modo==='novo')r={x:px,y:py,w:1,h:1};
+    e.target.setPointerCapture?.(e.pointerId);
+  });
+  ov.addEventListener('pointermove',e=>{
+    if(!arr)return;const b=cv.getBoundingClientRect(),W=fonte.width,H=fonte.height;
+    const px=Math.min(Math.max((e.clientX-b.left)/esc,0),W),py=Math.min(Math.max((e.clientY-b.top)/esc,0),H),o=arr.r0;
+    if(arr.modo==='mover'){r.x=Math.min(Math.max(o.x+px-arr.px,0),W-o.w);r.y=Math.min(Math.max(o.y+py-arr.py,0),H-o.h)}
+    else{let x1=o.x,y1=o.y,x2=o.x+o.w,y2=o.y+o.h;
+      if(arr.modo==='novo'){x1=arr.px;y1=arr.py;x2=px;y2=py}
+      else{if(arr.modo.includes('w'))x1=px;if(arr.modo.includes('e'))x2=px;if(arr.modo.includes('n'))y1=py;if(arr.modo.includes('s'))y2=py}
+      r={x:Math.min(x1,x2),y:Math.min(y1,y2),w:Math.max(Math.abs(x2-x1),8),h:Math.max(Math.abs(y2-y1),8)}}
+    caixa();
+  });
+  ov.addEventListener('pointerup',()=>{arr=null});
+  ov.querySelector('.nt-recorte-b').addEventListener('click',async e=>{
+    const a=e.target.closest('button')?.dataset.a;if(!a)return;
+    if(a==='cancelar')return fecha();
+    if(a==='tudo'){tudo();caixa()}
+    if(a==='orig'){const o=ntNomeImg(view.state.doc.nodeAt(pos)?.attrs.orig),u=(o&&window.BCBR?.imgPronta?.(o))||view.state.doc.nodeAt(pos)?.attrs.orig;
+      try{const b=await createImageBitmap(await (await fetch(u)).blob());fonte=document.createElement('canvas');fonte.width=b.width;fonte.height=b.height;fonte.getContext('2d').drawImage(b,0,0);tudo();desenha()}catch(x){toast('Não consegui abrir a imagem original.')}}
+    if(a==='aparar'){r=ntBordasUteis(fonte);caixa()}
+    if(a==='girar'){const g=document.createElement('canvas');g.width=fonte.height;g.height=fonte.width;const x=g.getContext('2d');x.translate(g.width,0);x.rotate(Math.PI/2);x.drawImage(fonte,0,0);fonte=g;tudo();desenha()}
+    if(a==='salvar'){
+      const o=document.createElement('canvas');o.width=Math.round(r.w);o.height=Math.round(r.h);
+      o.getContext('2d').drawImage(fonte,r.x,r.y,r.w,r.h,0,0,o.width,o.height);
+      const blob=await new Promise(res=>o.toBlob(res,'image/jpeg',0.9));fecha();
+      if(blob)ntTrocaImagem(view,pos,blob);
+    }
+  });
+}
+function ntFaixaUtil(v,n){
+  const r=[];let ini=-1;v.forEach((x,i)=>{if(x>0.03&&ini<0)ini=i;if(x<=0.03&&ini>=0){r.push([ini,i]);ini=-1}});if(ini>=0)r.push([ini,n]);
+  if(!r.length)return null;const gap=Math.max(2,Math.round(n*0.03)),m=[r[0]];
+  for(const [a,b] of r.slice(1)){if(a-m[m.length-1][1]<=gap)m[m.length-1][1]=b;else m.push([a,b])}
+  const big=Math.max(...m.map(([a,b])=>b-a)),bd=n*0.12,k=m.filter(([a,b])=>b-a>=0.25*big||(a>bd&&b<n-bd));
+  return [k[0][0],k[k.length-1][1]];
+}
+function ntBordasUteis(cv){
+  const W=cv.width,H=cv.height,k=Math.min(1,400/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+  const t=document.createElement('canvas');t.width=w;t.height=h;const x=t.getContext('2d');x.drawImage(cv,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,L=new Uint8Array(w*h),hist=new Array(256).fill(0);
+  for(let i=0;i<w*h;i++){const v=Math.round(d[i*4]*0.3+d[i*4+1]*0.59+d[i*4+2]*0.11);L[i]=v;hist[v]++}
+  let p=255;for(let ac=0;p>0;p--){ac+=hist[p];if(ac>=w*h*0.01)break}
+  const lim=Math.max(8,Math.min(24,Math.round(p*0.12)));
+  const lin=(x1,x2)=>{const v=[];for(let y=0;y<h;y++){let n=0;for(let xx=x1;xx<x2;xx++)if(L[y*w+xx]>lim)n++;v.push(n/Math.max(1,x2-x1))}return v};
+  const col=(y1,y2)=>{const v=[];for(let xx=0;xx<w;xx++){let n=0;for(let y=y1;y<y2;y++)if(L[y*w+xx]>lim)n++;v.push(n/Math.max(1,y2-y1))}return v};
+  const tudo={x:0,y:0,w:W,h:H};
+  let fy=ntFaixaUtil(lin(0,w),h);if(!fy)return tudo;
+  let fx=ntFaixaUtil(col(fy[0],fy[1]),w);if(!fx)return tudo;
+  fy=ntFaixaUtil(lin(fx[0],fx[1]),h)||fy;
+  const m=Math.max(1,Math.round(Math.max(w,h)*0.01));
+  const x1=Math.max(0,fx[0]-m),y1=Math.max(0,fy[0]-m),x2=Math.min(w,fx[1]+m),y2=Math.min(h,fy[1]+m);
+  return {x:x1/k,y:y1/k,w:(x2-x1)/k,h:(y2-y1)/k};
+}
+async function ntTrocaImagem(view,pos,blob){
+  const nome='nota-'+smId()+'.jpg';
+  await ntImgSalvaCache(nome,blob);ntImgMarcaEnvio(nome,true);
+  const cur=view.state.doc.nodeAt(pos);if(cur?.type.name!=='image'){ntImgMarcaEnvio(nome,false);return}
+  view.dispatch(view.state.tr.setNodeMarkup(pos,undefined,{...cur.attrs,src:'./img/'+nome,orig:cur.attrs.orig||cur.attrs.src}));
+  try{
+    const nf=await ntImgEnvia(blob,nome);
+    if(nf&&nf!==nome){const tr=view.state.tr;let t=false;view.state.doc.descendants((n,np)=>{if(n.type.name==='image'&&n.attrs.src==='./img/'+nome){tr.setNodeMarkup(np,undefined,{...n.attrs,src:'./img/'+nf});t=true}});if(t)view.dispatch(tr)}
+    ntImgPendMarca(nome,false);ntImgMarcaEnvio(nome,false);
+  }catch(e){ntImgMarcaEnvio(nome,false);if(e?.chave){toast('A chave do GitHub foi recusada (401).');return}ntImgPendMarca(nome,true);toast('Imagem salva neste aparelho; será enviada assim que conectar.')}
 }
 
 function ntDestaque(){
@@ -932,13 +1118,13 @@ function ntDestaque(){
   });
 }
 // Toggle: aberto/fechado fica no DOM (classe is-open) e no aparelho; nunca no documento.
-function ntToggle(){
+function ntToggle(c){
   return TT.ext.Details.extend({
     addNodeView(){return ({node})=>{
       const dom=document.createElement('div');dom.setAttribute('data-type','details');
       const tg=document.createElement('button');tg.type='button';tg.className='nt-seta';tg.setAttribute('aria-label','Abrir ou fechar o toggle');tg.textContent='▶';
       const conteudo=document.createElement('div');conteudo.className='nt-tgl-c';dom.append(tg,conteudo);
-      let id=node.attrs.id,padrao=ntEhToggleImg(node);
+      let id=node.attrs.id,padrao=ntEhToggleImg(node)&&!ntFechaImgPg(c);
       const poe=()=>{if(id)dom.dataset.id=id;if(padrao)dom.dataset.imgTgl='1';else delete dom.dataset.imgTgl;ntPoeAberto(dom,ntAberto(id,padrao),true)};poe();
       const alterna=()=>{
         const focado=document.activeElement;
@@ -959,7 +1145,7 @@ function ntToggle(){
       dom.addEventListener('click',e=>{if(linha(e))alterna()});
       return {dom,contentDOM:conteudo,stopEvent:e=>(e.type==='mousedown'||e.type==='mouseup'||e.type==='click'||e.type==='touchstart'||e.type==='touchend')&&linha(e),
         ignoreMutation:m=>m.type==='selection'?false:tg.contains(m.target)||!dom.contains(m.target)||dom===m.target,
-        update(n){if(n.type!==node.type)return false;padrao=ntEhToggleImg(n);if(n.attrs.id!==id||padrao!==(dom.dataset.imgTgl==='1')){id=n.attrs.id;poe()}return true}};
+        update(n){if(n.type!==node.type)return false;padrao=ntEhToggleImg(n)&&!ntFechaImgPg(c);if(n.attrs.id!==id||padrao!==(dom.dataset.imgTgl==='1')){id=n.attrs.id;poe()}return true}};
     }},
   });
 }
@@ -987,6 +1173,15 @@ function ntIds(){
 // 1.57: recuo de bloco (Tab/Shift+Tab). `indent` (1, 2…; ausente = 0) em qualquer bloco de topo/toggle/destaque/citação: o bloco recuado é "filho" do anterior
 // menos recuado (como no Notion), sem mudar o schema nem o formato salvo ({id,atualizado,conteudo}; conteudo.attrs.indent). Máx. 1 nível abaixo do anterior;
 // o plugin normaliza (1º do pai sem recuo; colar/mover/apagar nunca deixam salto). A aparência é uma decoração (classe nt-rec + --rec), válida p/ nodeviews.
+function ntTglVazioExt(c){
+  const {Plugin,PluginKey}=TT.pm.state,{Decoration,DecorationSet}=TT.pm.view,K=new PluginKey('tglVazio');
+  const calc=doc=>{const d=[];doc.descendants((n,pos)=>{if(n.type.name!=='details')return !n.isTextblock;
+    const cont=n.childCount===2?n.lastChild:null,vazio=!!cont&&cont.childCount===1&&cont.firstChild.type.name==='paragraph'&&!cont.firstChild.content.size&&!c?.lazy?.has(n.attrs.id);
+    if(vazio)d.push(Decoration.node(pos,pos+n.nodeSize,{class:'nt-tgl-vazio'}));return true});return DecorationSet.create(doc,d)};
+  return TT.Extension.create({name:'tglVazio',addProseMirrorPlugins(){return [new Plugin({key:K,
+    state:{init:(_,st)=>calc(st.doc),apply:(tr,old)=>tr.docChanged?calc(tr.doc):old},
+    props:{decorations:st=>K.getState(st)}})]}});
+}
 function ntLinkPgCartaoExt(){
   const {Plugin,PluginKey}=TT.pm.state,{Decoration,DecorationSet}=TT.pm.view,K=new PluginKey('linkPgCartao');
   const ehPg=n=>{
@@ -1192,6 +1387,12 @@ function ntDivideToggle(ed){
       if($.node($.depth-2).canReplaceWith($.index($.depth-2),$.index($.depth-2)+1,N.paragraph)){tr.replaceWith(ini,fim,N.paragraph.create());tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,ini+1));view.dispatch(tr.scrollIntoView());return true}
       return false;
     }
+    if(!aberto||vazio){
+      const novo=N.details.create({...det.attrs,id:null},[N.detailsSummary.create(null),N.detailsContent.create(null,[N.paragraph.create()])]);
+      tr.insert(fim,novo);
+      try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,fim+2))}catch(x){}
+      view.dispatch(tr.scrollIntoView());return true;
+    }
     const novo=N.details.create({...det.attrs,id:null},[N.detailsSummary.create(null),N.detailsContent.create(null,[N.paragraph.create()])]);
     tr.insert(fim,novo);
     try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,fim+2))}catch(x){}
@@ -1378,6 +1579,23 @@ function ntLimpaAlvoToggle(){
 function ntLimpaAlvoBloco(){
   if(typeof document==='undefined')return;
   document.querySelectorAll('.alvo-bloco').forEach(x=>x.classList.remove('alvo-bloco'));
+}
+function ntDragEtiqueta(e,txt){
+  try{
+    const t=String(txt||'').replace(/\s+/g,' ').trim(),b=document.createElement('div');
+    b.textContent='⋮⋮ '+(t.length>40?t.slice(0,40)+'…':t||'bloco');
+    b.style.cssText='position:fixed;top:-9999px;left:-9999px;max-width:320px;white-space:nowrap;overflow:hidden;padding:6px 12px;border-radius:8px;background:var(--card,#fff);color:var(--tx,#222);border:1px solid var(--pri,#3b82f6);font:600 13px sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.22)';
+    document.body.appendChild(b);e.dataTransfer.setDragImage(b,14,14);setTimeout(()=>b.remove(),0);
+  }catch(x){}
+}
+function ntFimArrastoPreso(){
+  if(!NT_DRAG_BLOCO&&!document.querySelector('.nt-arrastando'))return;
+  const c=NT_DRAG_BLOCO?.c;NT_DRAG_BLOCO=null;ntLimpaDropVisual();
+  for(const x of [c,NT,NP]){if(x?.ed?.view){x.ed.view.dragging=null;x.grupoArrasto=null}}
+}
+if(typeof window!=='undefined'){
+  for(const ev of ['drop','dragend','pointerup','mouseup','blur'])window.addEventListener(ev,()=>setTimeout(ntFimArrastoPreso,0),true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)ntFimArrastoPreso()});
 }
 function ntLimpaDropVisual(c){
   ntLimpaAlvoToggle();
@@ -2002,14 +2220,12 @@ function ntAlca(c){
     if(posicoes.length>1){
       const v=c.ed.view,{Slice,Fragment}=TT.pm.model;
       c.grupoArrasto=posicoes.slice();v.dragging={slice:new Slice(Fragment.from(nodes),0,0),move:true};
-      const badge=document.createElement('div');badge.textContent=`⋮⋮ ${posicoes.length} blocos`;
-      badge.style.cssText='position:fixed;top:-9999px;left:-9999px;padding:6px 12px;border-radius:8px;background:var(--card,#fff);color:var(--tx,#222);border:1px solid var(--pri,#3b82f6);font:600 13px sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.22)';
-      document.body.appendChild(badge);e.dataTransfer.setDragImage(badge,14,14);setTimeout(()=>badge.remove(),0);
+      ntDragEtiqueta(e,`${posicoes.length} blocos`);
       e.dataTransfer.effectAllowed='copyMove';return;
     }
     const S=TT.pm.state,v=c.ed.view,sel=S.NodeSelection.create(v.state.doc,b.pos);
     v.dispatch(v.state.tr.setSelection(sel));v.dragging={slice:sel.content(),move:true};
-    const dom=v.nodeDOM(b.pos);if(dom instanceof Element)e.dataTransfer.setDragImage(dom,0,0);
+    ntDragEtiqueta(e,texto);
     e.dataTransfer.effectAllowed='copyMove';
   });
   al.addEventListener('dragend',()=>{NT_DRAG_BLOCO=null;ntLimpaDropVisual();c.ed.view.dragging=null;c.grupoArrasto=null});
@@ -2069,17 +2285,18 @@ function ntColaCursorExt(){
   }});
 }
 
+function ntParVazio(n){let ok=true;n.forEach(f=>{if(!f.isText||f.text.replace(/[\s\u00a0]/g,''))ok=false});return ok}
 function ntExtensoes(c){
   const E=TT.ext;
   return [E.Document,E.Paragraph,E.Text,E.Heading.configure({levels:[1,2,3]}),E.Bold,E.Italic,E.Underline,E.Strike,
     E.Link.configure({openOnClick:false,autolink:true}),
     E.BulletList,E.OrderedList,E.ListItem,E.TaskList,E.TaskItem.configure({nested:true}),
     E.Blockquote.extend({addInputRules(){return []}}),   // "> " é toggle; citação só pelo menu "/"
-    E.HorizontalRule,E.Table.configure({resizable:true,renderWrapper:true,cellMinWidth:60}),E.TableRow,E.TableHeader,E.TableCell,ntToggle(),E.DetailsSummary,E.DetailsContent,ntDestaque(),ntImagem(),ntPaginaLink(),
+    E.HorizontalRule,E.Table.configure({resizable:true,renderWrapper:true,cellMinWidth:60}),E.TableRow,E.TableHeader,E.TableCell,ntToggle(c),E.DetailsSummary,E.DetailsContent,ntDestaque(),ntImagem(),ntPaginaLink(),
     E.TextStyle.extend({addAttributes(){return {...this.parent?.(),codigo:{default:null,parseHTML:el=>el.hasAttribute('data-codigo')?true:null,renderHTML:a=>a.codigo?{'data-codigo':'true',class:'nt-code'}:{}}}}}),E.Color,E.BackgroundColor,E.UndoRedo,E.Dropcursor.configure({color:'#5687be',width:2}),E.Gapcursor,E.TrailingNode.configure({notAfter:['paragraph','image']}),
     E.Placeholder.configure({placeholder:({node})=>node.type.name==='detailsSummary'?'Toggle':node.type.name==='heading'?'Título':"Digite '/' para ver os comandos"}),
-    ntIds(),ntRecuoExt(),ntLinkPgCartaoExt(),ntRegraToggle(),ntAtalhos(c),ntSlash(c),ntLembrete(),ntLembretePlugin(c),ntBuscaExt(),ntBselExt(c),ntAlvoExt(c),ntLazyExt(c),
-    TT.Extension.create({name:'envioImagem',addProseMirrorPlugins(){return [ntPluginEnvio()]}}),ntColaCursorExt()];
+    ntIds(),ntRecuoExt(),ntLinkPgCartaoExt(),ntRegraToggle(),ntAtalhos(c),ntSlash(c),ntLembrete(),ntLembretePlugin(c),ntBuscaExt(),ntBselExt(c),ntAlvoExt(c),ntLazyExt(c),ntTglVazioExt(c),
+    TT.Extension.create({name:'envioImagem',addProseMirrorPlugins(){return [ntPluginEnvio()]}}),ntColaCursorExt(),ntCarrosselExt()];
 }
 // Separa os blocos que o editor aceita dos inválidos (plano corrompido): um bloco ruim não derruba a aba nem apaga as outras notas.
 function ntValidos(blocos){
@@ -2109,9 +2326,13 @@ function ntEditor(c,blocos,aoMudar){
     editorProps:{attributes:{class:'nt-pm','aria-label':c.pagina&&c.pagina!=='notas'?'Página':'Notas',spellcheck:'true'},
       transformPastedHTML:h=>h.replace(/<img\b(?![^>]*\b(?:data-nt-)?src="\.\/img\/)[^>]*>/gi,''),
       // 1.67: quebra de linha/parágrafo vazio no FIM do que foi copiado (PACS, Word, navegador) não vira linha nova: o cursor fica no fim da frase colada.
-      transformPasted:s=>{
-        let c=s.content;const {Slice}=TT.pm.model;
-        while(c.childCount>1&&c.lastChild.type.name==='paragraph'&&!c.lastChild.content.size)c=c.cut(0,c.size-c.lastChild.nodeSize);
+      transformPasted:(s,v)=>{
+        let c=s.content;const {Slice,Fragment}=TT.pm.model;
+        if(v?.state.selection.$from.parent.type.name==='detailsSummary'&&c.childCount>1){
+          const t=c.textBetween(0,c.size,' ',' ').replace(/[ \t]*\n+[ \t]*/g,' ').replace(/ {2,}/g,' ').trim();
+          return t?new Slice(Fragment.from(v.state.schema.text(t)),0,0):Slice.empty;
+        }
+        while(c.childCount>1&&c.lastChild.type.name==='paragraph'&&ntParVazio(c.lastChild))c=c.cut(0,c.size-c.lastChild.nodeSize);
         return c===s.content?s:new Slice(c,s.openStart,c.lastChild.isTextblock?1:0);
       },
       handlePaste:(v,e)=>{
@@ -2128,9 +2349,8 @@ function ntEditor(c,blocos,aoMudar){
         if(e.key==='Enter'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&ntImgSelEnter(v)){e.preventDefault();return true}
         return false},   // (o evento copy cobre o menu e os teclados sem Ctrl+C)
       handleDOMEvents:{
-        // 1.2.0 (item 16): no celular, com o teclado fechado, tocar na imagem abre o visualizador (pinça, arrastar, fechar) sem abrir o teclado
-        // toque longo na imagem (celular) seleciona a imagem para apagar/substituir
-        pointerdown:(v,e)=>{clearTimeout(c._lpT);c._lp=false;const im=e.pointerType==='touch'&&e.target.closest?.('img.nt-img');if(!im)return false;
+        mouseover:(v,e)=>{const d=c.lazy?.size&&e.target.closest?.('summary, .nt-seta')?.closest?.('[data-type="details"]');if(d?.dataset?.id)ntPreToggle(c,d.dataset.id);return false},
+        pointerdown:(v,e)=>{const d=c.lazy?.size&&e.target.closest?.('[data-type="details"]');if(d?.dataset?.id)ntPreToggle(c,d.dataset.id);clearTimeout(c._lpT);c._lp=false;const im=e.pointerType==='touch'&&e.target.closest?.('img.nt-img');if(!im)return false;
           c._lpT=setTimeout(()=>{c._lp=true;try{const pos=v.posAtDOM(im.closest('.nt-img-wrap'),0);v.focus();v.dispatch(v.state.tr.setSelection(TT.pm.state.NodeSelection.create(v.state.doc,pos)))}catch(x){}},450);return false},
         pointerup:()=>{clearTimeout(c._lpT);return false},pointercancel:()=>{clearTimeout(c._lpT);return false},
         mousedown:(v,e)=>{c._tapImg=false;if(c._lp||!ntMovel()||!e.target.closest?.('img.nt-img')||c.el.contains(document.activeElement))return false;c._tapImg=true;e.preventDefault();return true},
@@ -2209,6 +2429,7 @@ function ntAplicaNoEditor(c,alvo,local=false){   // local: restauração do hist
   ntLazyTudo(c);const ed=c.ed,nos=new Map();
   for(const b of alvo)try{const n=ed.state.schema.nodeFromJSON(b.conteudo);n.check();nos.set(b.id,n)}catch(e){}   // documento validado antes de abrir
   if(nos.size!==alvo.length)throw Error('Documento inválido');if(!alvo.length){ed.view.dispatch(ed.state.tr.replaceWith(0,ed.state.doc.content.size,ed.state.schema.nodes.paragraph.create()).setMeta('ntRemoto',!local).setMeta('addToHistory',local));return;}
+  const sel0=ed.state.selection,fixo=!local&&sel0.empty&&sel0.$head.depth>=1?{id:sel0.$head.node(1).attrs.id,off:sel0.$head.pos-sel0.$head.before(1)}:null;
   const ids=new Set(alvo.map(b=>b.id)),tr=ed.state.tr,topo=()=>{const a=[];tr.doc.forEach((n,pos)=>a.push({id:n.attrs.id,n,pos}));return a};
   let p=0;
   for(const b of alvo){
@@ -2221,6 +2442,8 @@ function ntAplicaNoEditor(c,alvo,local=false){   // local: restauração do hist
     tr.insert(at?at.pos:tr.doc.content.size,no);p++;
   }
   for(const x of topo().reverse())if(!ids.has(x.id))tr.delete(x.pos,x.pos+x.n.nodeSize);
+  if(fixo?.id&&tr.docChanged){let alvoPos=null;tr.doc.forEach((n,pos)=>{if(alvoPos==null&&n.attrs.id===fixo.id)alvoPos=Math.min(pos+fixo.off,pos+n.nodeSize-1)});
+    if(alvoPos!=null&&tr.selection.head!==alvoPos)try{tr.setSelection(TT.pm.state.TextSelection.near(tr.doc.resolve(alvoPos),-1))}catch(e){}}
   if(tr.docChanged)ed.view.dispatch(local?tr:tr.setMeta('addToHistory',false).setMeta('ntRemoto',true));
 }
 async function ntSincroniza(){
@@ -2274,12 +2497,24 @@ function ntPreVizinhas(){
   um();
 }
 // 1.2.0 (item 18): aquece o cache (service worker/navegador) com as imagens da página aberta assim que ela monta
-function ntPreImgs(){
-  try{
-    if(NT._pre===NT.pagina)return;NT._pre=NT.pagina;
-    const l=ntImgsPagina(NT).slice(0,16).filter(x=>x.src);
-    (window.requestIdleCallback||setTimeout)(()=>{for(const im of l){const i=new Image();i.decoding='async';i.src=im.src}});
-  }catch(e){}
+const NT_FILA=[],NT_FILA_VIVAS=new Set();
+function ntPreUrl(s){const nome=ntNomeImg(s);return (nome&&window.BCBR?.imgPronta?.(nome))||s||''}
+function ntPreFila(srcs,frente){
+  const us=[...new Set(srcs.map(ntPreUrl).filter(Boolean))],novos=[];
+  for(const u of us){const k=NT_FILA.indexOf(u);if(k>=0&&frente)NT_FILA.splice(k,1);else if(NT_PRE_IMGS.has(u))continue;NT_PRE_IMGS.add(u);novos.push(u)}
+  frente?NT_FILA.unshift(...novos):NT_FILA.push(...novos);
+  ntPreAnda();
+}
+function ntPreAnda(){
+  while(NT_FILA_VIVAS.size<6&&NT_FILA.length){
+    const u=NT_FILA.shift(),i=new Image();NT_FILA_VIVAS.add(i);
+    const fim=()=>{NT_FILA_VIVAS.delete(i);ntPreAnda()};
+    i.decoding='async';i.onload=()=>{(i.decode?i.decode():Promise.resolve()).catch(()=>{}).then(fim)};i.onerror=fim;i.src=u;
+  }
+}
+function ntPreImgs(c=NT){try{ntPreFila(ntImgsPagina(c).map(x=>x.src),false)}catch(e){}}
+function ntPreToggle(c,id){
+  try{const js=c?.lazy?.get(id);if(!js)return;const out=[],anda=o=>{if(!o||typeof o!=='object')return;if(o.type==='image'&&o.attrs?.src)out.push(o.attrs.src);for(const v of Array.isArray(o)?o:Object.values(o))anda(v)};anda(js);if(out.length)ntPreFila(out,true)}catch(e){}
 }
 // Botão + e Alt+A: novo toggle no topo da página (ou da página aberta no painel), já com o cursor no título.
 function ntAbre(){
@@ -2456,7 +2691,12 @@ function ntPastaSalva(){
 }
 function ntPastaExclui(id){if(ntPastasMuda(l=>{const i=l.findIndex(p=>p.id===id);if(i>=0)l.splice(i,1)}))NT.pastaForm=null;ntLateralPinta()}
 function ntPastaAlterna(id){if(id==='atlas-vivo-pasta'){const atual=NT.atlasPastaAberta!==undefined?!!NT.atlasPastaAberta:!!NT.atlas;NT.atlasPastaAberta=!atual;ntLateralPinta();return}const l=ntLsLista(NT_PT_FECHADAS)||[],i=l.indexOf(id);if(i<0)l.push(id);else l.splice(i,1);try{localStorage.setItem(NT_PT_FECHADAS,JSON.stringify(l))}catch(e){}ntLateralPinta()}
-function ntPastaMove(id,ref,depois){ntPastasMuda(l=>{const a=l.find(p=>p.id===id);if(!a)return;const sec=l.filter(p=>p.id!==id).sort(ntPgOrdem);let i=sec.findIndex(p=>p.id===ref);if(i<0)i=sec.length;else if(depois)i++;sec.splice(i,0,a);sec.forEach((p,n)=>{if(p.ordem!==(n+1)*10){p.ordem=(n+1)*10;p.atualizado=ntAgora()}})})}
+const NT_AT_PT='atlas-vivo-pasta',ntAtlasOrdem=()=>{const o=Number(SM.d?.notasPaginas?.atlasOrdem);return Number.isFinite(o)?o:-1};
+function ntPastaMove(id,ref,depois){
+  let atlas=null;
+  ntPastasMuda(l=>{const at={id:NT_AT_PT,ordem:ntAtlasOrdem()},todos=[...l,at],a=todos.find(p=>p.id===id);if(!a)return;const sec=todos.filter(p=>p.id!==id).sort(ntPgOrdem);let i=sec.findIndex(p=>p.id===ref);if(i<0)i=sec.length;else if(depois)i++;sec.splice(i,0,a);sec.forEach((p,n)=>{const o=(n+1)*10;if(p===at){atlas=o;return}if(p.ordem!==o){p.ordem=o;p.atualizado=ntAgora()}})});
+  if(atlas!=null&&atlas!==ntAtlasOrdem()&&SM.d){smMudar(d=>{d.notasPaginas={...d.notasPaginas,atlasOrdem:atlas}},'pastas');ntLateralPinta()}
+}
 function ntPaginaPasta(id,pasta){
   if(pasta&&!ntPastas().some(p=>p.id===pasta))return false;
   return pgMuda(l=>{const p=l.find(p=>p.id===id);if(p){p.pasta=pasta;p.ordem=Math.max(0,...l.filter(x=>x.id!==id&&ntPastaDa(x)===pasta).map(x=>+x.ordem||0))+10;p.atualizado=ntAgora()}});
@@ -3017,7 +3257,7 @@ function ntPaginaMenu(id,x,y){
 const NT_ORDEM_ESP='pato_nt_ordem_esp';
 function ntOrdemEspLer(){try{return JSON.parse(localStorage.getItem(NT_ORDEM_ESP)||'{}')||{}}catch(e){return {}}}
 function ntOrdemEspSalva(pasta,ids){try{const m=ntOrdemEspLer();m[pasta||'']=ids;localStorage.setItem(NT_ORDEM_ESP,JSON.stringify(m))}catch(e){}}
-document.addEventListener('contextmenu',e=>{const it=e.target.closest?.('#nt_lat .nt-pg-it');if(!it||it.dataset.esp==='1')return;e.preventDefault();ntPaginaMenu(it.dataset.pg,e.clientX,e.clientY)});
+document.addEventListener('contextmenu',e=>{if(NTD?.toque||NTT){e.preventDefault();return}const it=e.target.closest?.('#nt_lat .nt-pg-it');if(!it||it.dataset.esp==='1')return;e.preventDefault();ntPaginaMenu(it.dataset.pg,e.clientX,e.clientY)});
 document.addEventListener('click',e=>{const al=e.target.closest?.('.nt-pg-it .nt-pg-alca');if(!al||ntEngole)return;const it=al.closest('.nt-pg-it');if(it?.dataset.esp==='1')return;e.preventDefault();const r=al.getBoundingClientRect();ntPaginaMenu(it.dataset.pg,r.left,r.bottom)});
 document.addEventListener('keydown',e=>{if(!['Enter',' '].includes(e.key)||!e.target.matches?.('.nt-pg-it .nt-pg-alca'))return;e.preventDefault();e.target.click()});
 const NT_SVG_GRIP='<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="4" cy="2.5" r=".95" fill="currentColor"/><circle cx="8" cy="2.5" r=".95" fill="currentColor"/><circle cx="4" cy="6" r=".95" fill="currentColor"/><circle cx="8" cy="6" r=".95" fill="currentColor"/><circle cx="4" cy="9.5" r=".95" fill="currentColor"/><circle cx="8" cy="9.5" r=".95" fill="currentColor"/></svg>';
@@ -3040,8 +3280,8 @@ function ntLateralHtml(){
   const itensDe=(xs)=>{
     return xs.map(x=>item(x)).join('');
   };
-  const pastas=[...ntPastas()].filter(f=>{const t=todas.filter(x=>ntPastaDa(x)===f.id);return !(t.length&&t.every(x=>x.oculta))}).sort(ntPgOrdem).map(p=>`<section class="nt-pt" data-pasta="${esc(p.id)}"><div class="nt-pt-cab"><button type="button" class="nt-pt-nome" aria-expanded="${!fechadas.includes(p.id)}" onclick="ntPastaAlterna('${esc(p.id)}')"><svg class="nt-pt-ch" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(p.titulo)}</span><span class="nt-pt-n">${(n=>n===1?'1 página':n+' páginas')(todas.filter(x=>!x.oculta&&ntPastaDa(x)===p.id).length)}</span></button><button type="button" class="nt-pt-ic" title="Renomear pasta" aria-label="Renomear pasta" onclick="ntPastaForm('${esc(p.id)}','renomear')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12l-2.8.8.8-2.8 7.7-7.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt-pt-ic nt-pt-del" title="Excluir pasta" aria-label="Excluir pasta" onclick="ntPastaForm('${esc(p.id)}','excluir')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.8 4.2h10.4M6 4.2V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2m-5.8 0 .6 8.3a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${form(p.id)}<div class="nt-pg-lista" data-sec="pg" data-pasta="${esc(p.id)}"${fechadas.includes(p.id)?' hidden':''}>${itensDe(res.filter(x=>ntPastaDa(x)===p.id))||'<p class="mut nt-pg-vazio">Pasta vazia</p>'}</div></section>`).join('');
-  return `<div class="nt-lat-cab"><b>Páginas</b><button type="button" class="nt-lat-x" onclick="ntLateralAlterna()" aria-label="Fechar a lista de páginas">✕</button></div><div class="nt-lat-acoes"><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastaAtlasHtml}${pastas}</div>`;
+  const pastas=[...ntPastas()].filter(f=>{const t=todas.filter(x=>ntPastaDa(x)===f.id);return !(t.length&&t.every(x=>x.oculta))}).concat([{id:NT_AT_PT,ordem:ntAtlasOrdem()}]).sort(ntPgOrdem).map(p=>p.id===NT_AT_PT?pastaAtlasHtml:`<section class="nt-pt" data-pasta="${esc(p.id)}"><div class="nt-pt-cab"><button type="button" class="nt-pt-nome" aria-expanded="${!fechadas.includes(p.id)}" onclick="ntPastaAlterna('${esc(p.id)}')"><svg class="nt-pt-ch" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(p.titulo)}</span><span class="nt-pt-n">${(n=>n===1?'1 página':n+' páginas')(todas.filter(x=>!x.oculta&&ntPastaDa(x)===p.id).length)}</span></button><button type="button" class="nt-pt-ic" title="Renomear pasta" aria-label="Renomear pasta" onclick="ntPastaForm('${esc(p.id)}','renomear')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M11.3 2.3a1.4 1.4 0 0 1 2 2L5.6 12l-2.8.8.8-2.8 7.7-7.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="nt-pt-ic nt-pt-del" title="Excluir pasta" aria-label="Excluir pasta" onclick="ntPastaForm('${esc(p.id)}','excluir')"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.8 4.2h10.4M6 4.2V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2m-5.8 0 .6 8.3a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>${form(p.id)}<div class="nt-pg-lista" data-sec="pg" data-pasta="${esc(p.id)}"${fechadas.includes(p.id)?' hidden':''}>${itensDe(res.filter(x=>ntPastaDa(x)===p.id))||'<p class="mut nt-pg-vazio">Pasta vazia</p>'}</div></section>`).join('');
+  return `<div class="nt-lat-cab"><b>Páginas</b><button type="button" class="nt-lat-x" onclick="ntLateralAlterna()" aria-label="Fechar a lista de páginas">✕</button></div><div class="nt-lat-acoes"><button type="button" class="nt-pg-novo" onclick="ntPaginaNova()" title="Nova página">Página</button><button type="button" class="nt-pg-novo" onclick="ntPastaForm('','criar')" title="Nova pasta">Pasta</button><button type="button" class="nt-pg-novo" onclick="ntNotionEscolhe()" title="Importar do Notion" aria-label="Importar do Notion">Notion</button></div>${form('')}${fix.length?`<div class="nt-lat-s">Fixadas</div><div class="nt-pg-lista" data-sec="fix">${fix.map(item).join('')}</div>`:''}<div class="nt-lat-s">Páginas</div><div class="nt-pg-lista" data-sec="pg" data-pasta="">${itensDe(res.filter(p=>!ntPastaDa(p)))}</div><div class="nt-pastas">${pastas}</div>`;
 }
 function ntLateralPinta(){
   if(NTD)return;const el=document.getElementById('nt_lat');if(!el)return;
@@ -3064,7 +3304,7 @@ function ntArrastoMarca(){
   }else if(ehEsp){
     d.destino=d.lista;
   }
-  const dest=d.pasta?d.lista:d.destino||d.lista,outros=[...dest.children].filter(x=>x!==d.it&&x.matches(d.pasta?'.nt-pt:not(.nt-pt-atlas)':'.nt-pg-it'));
+  const dest=d.pasta?d.lista:d.destino||d.lista,outros=[...dest.children].filter(x=>x!==d.it&&x.matches(d.pasta?'.nt-pt':'.nt-pg-it'));
   if(!outros.length){dest.classList.add('alvo-pasta');return d.pasta?null:{pasta:dest.dataset.pasta}}
   const ref=outros.find(x=>{const r=x.getBoundingClientRect();return d.y<r.top+r.height/2}),alvo=ref||outros[outros.length-1];
   alvo.classList.add(ref?'alvo-antes':'alvo-depois');return {ref:d.pasta?alvo.dataset.pasta:alvo.dataset.pg,depois:!ref,...(!d.pasta&&dest.dataset.sec!=='fix'?{pasta:dest.dataset.pasta}:{})};
@@ -3091,7 +3331,7 @@ function ntArrastoFim(aplica){
   }else ntLateralPinta()}
 }
 document.addEventListener('pointerdown',e=>{
-  const it=e.target.closest?.('.nt-pg-it,.nt-pt-cab');if(!it||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('button:not(.nt-pt-nome),input,select')||it.closest('.nt-pt-atlas'))return;
+  const it=e.target.closest?.('.nt-pg-it,.nt-pt-cab');if(!it||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('button:not(.nt-pt-nome),input,select')||(it.closest('.nt-pt-atlas')&&!it.matches('.nt-pt-cab')))return;
   if(e.pointerType!=='mouse')return;
   const pasta=it.matches('.nt-pt-cab'),linha=pasta?it.parentElement:it;
   NTD={it:linha,pasta,id:pasta?linha.dataset.pasta:it.dataset.pg,lista:linha.parentElement,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,pid:e.pointerId,ativo:false,alvo:null};
@@ -3100,12 +3340,36 @@ document.addEventListener('pointermove',e=>{
   const d=NTD;if(!d||e.pointerId!==d.pid)return;
   if(!d.it.isConnected){NTD=null;return}
   if(!d.ativo){if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5)return;d.ativo=true;d.it.classList.add('arrastando');try{getSelection().removeAllRanges()}catch(x){}}
-  e.preventDefault();d.x=e.clientX;d.y=e.clientY;d.alvo=ntArrastoMarca();
+  e.preventDefault();d.x=e.clientX;d.y=e.clientY;ntArrastoRola(d);d.alvo=ntArrastoMarca();
 },{passive:false});
 document.addEventListener('pointerup',e=>{if(NTD&&e.pointerId===NTD.pid)ntArrastoFim(true)});
 document.addEventListener('pointercancel',e=>{if(NTD&&e.pointerId===NTD.pid)ntArrastoFim(false)});
 document.addEventListener('click',e=>{if(ntEngole){ntEngole=false;e.stopPropagation();e.preventDefault()}},true);
 document.addEventListener('selectstart',e=>{if(NTD?.ativo)e.preventDefault()});
+function ntArrastoRola(d){const lat=document.getElementById('nt_lat');if(!lat)return;const r=lat.getBoundingClientRect();if(d.y<r.top+40)lat.scrollTop-=14;else if(d.y>r.bottom-40)lat.scrollTop+=14}
+let NTT=null;
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1)return;const t=e.touches[0],it=e.target.closest?.('#nt_lat .nt-pg-it,#nt_lat .nt-pt-cab');
+  if(!it||e.target.closest('button:not(.nt-pt-nome),input,select')||(it.closest('.nt-pt-atlas')&&!it.matches('.nt-pt-cab')))return;
+  const pasta=it.matches('.nt-pt-cab'),linha=pasta?it.parentElement:it;
+  if(NTT)clearTimeout(NTT.timer);
+  NTT={x0:t.clientX,y0:t.clientY,timer:setTimeout(()=>{if(!NTT||!linha.isConnected)return;
+    NTD={it:linha,pasta,id:pasta?linha.dataset.pasta:linha.dataset.pg,lista:linha.parentElement,x0:NTT.x0,y0:NTT.y0,x:NTT.x0,y:NTT.y0,pid:'toque',ativo:true,alvo:null,toque:true};
+    linha.classList.add('arrastando');try{navigator.vibrate?.(15);getSelection().removeAllRanges()}catch(x){}},350)};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  const t=e.touches[0];if(!t)return;
+  if(NTD?.toque){e.preventDefault();NTD.x=t.clientX;NTD.y=t.clientY;ntArrastoRola(NTD);NTD.alvo=ntArrastoMarca();return}
+  if(NTT&&Math.hypot(t.clientX-NTT.x0,t.clientY-NTT.y0)>8){clearTimeout(NTT.timer);NTT=null}
+},{passive:false});
+function ntToqueFim(ok){
+  if(NTT){clearTimeout(NTT.timer);NTT=null}
+  const d=NTD;if(!d?.toque)return;
+  const parado=Math.hypot(d.x-d.x0,d.y-d.y0)<8,r=d.it.getBoundingClientRect();
+  ntArrastoFim(ok&&!parado);
+  if(ok&&parado&&!d.pasta&&d.it.dataset.esp!=='1'&&typeof ntPaginaMenu==='function')ntPaginaMenu(d.id,r.left+12,r.bottom)
+}
+document.addEventListener('touchend',()=>ntToqueFim(true));document.addEventListener('touchcancel',()=>ntToqueFim(false));
 
 // ===== Painel de atalhos (Ctrl+/): só o que existe de fato na aba =====
 const NT_ATALHOS=[
@@ -3123,7 +3387,7 @@ const NT_ATALHOS=[
   ['Lembretes, frases e histórico',[[['@'],'Lembrete: Hoje, Amanhã, dia da semana, dd/mm, dd/mm hh:mm. Vira um chip e uma tarefa do plano; clique no chip para mudar a data; apagar o chip não apaga a tarefa'],[['/ Frase'],'Insere uma frase-padrão salva (filtre digitando, Enter insere)'],[['✚ Frase'],'Salva o texto selecionado como frase-padrão'],[['📋'],'Renomear e apagar frases'],[['🕘 Histórico'],'Versões anteriores (precisa de internet): ver, restaurar a página ou um bloco como edição nova']]],
   ['Imagem',[[['Ctrl+V'],'Cola a imagem no cursor (reduz e envia)'],[['Arrastar arquivo'],'Solta a imagem no texto'],[['/ Imagem'],'Escolhe um arquivo'],[['Duplo clique na imagem'],'Abre a imagem grande (zoom, arrastar, Esc fecha). Backspace/Delete ou o menu do bloco apaga']]],
   ['Páginas',[[['☰'],'Passar o mouse mostra a lista de páginas por cima do texto (some ao sair); clicar fixa, clicar de novo solta. Arrastar a margem direita da lista muda a largura (duplo clique volta ao padrão)'],[['+ Nova página'],'Cria e abre uma página'],[['/ Página'],'Cria uma página e coloca um link para ela no ponto do cursor'],
-    [['Clicar na página'],'Abre no painel grande, com o mesmo editor e a mesma barra'],[['Arrastar o item'],'Muda a ordem dentro da seção (no toque, pela alça ⋮⋮)'],[['📌'],'Fixa ou desafixa'],[['Esc','✕','clique fora'],'Fecha o painel e salva'],[['↗','Ctrl+clique','clique do meio'],'Abre a página (ou as Notas) em outra aba do navegador: várias páginas ao mesmo tempo, o que se escreve numa aparece na outra'],[['🗑'],'Exclui a página (pede confirmação)']]],
+    [['Clicar na página'],'Abre no painel grande, com o mesmo editor e a mesma barra'],[['Segurar e arrastar'],'Muda a ordem das páginas e das pastas, Atlas incluído (no celular, segure um instante antes de arrastar)'],[['📌'],'Fixa ou desafixa'],[['Esc','✕','clique fora'],'Fecha o painel e salva'],[['↗','Ctrl+clique','clique do meio'],'Abre a página (ou as Notas) em outra aba do navegador: várias páginas ao mesmo tempo, o que se escreve numa aparece na outra'],[['🗑'],'Exclui a página (pede confirmação)']]],
   ['Geral',[[['Ctrl+Z'],'Desfazer'],[['Ctrl+Y','Ctrl+Shift+Z'],'Refazer'],[['Ctrl+/'],'Abre/fecha este painel'],[['Esc'],'Fecha este painel']]],
 ];
 const ntAtalhosAberto=()=>!!document.getElementById('nt_atalhos');
