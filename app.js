@@ -1,4 +1,4 @@
-// Pato app 2.2.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.2.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
