@@ -572,3 +572,4 @@ main:has(.nt.larga){max-width:100%}
 .nt-gloss-org ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:5px}
 .nt-gloss-link{color:var(--tx);text-decoration:none;font-size:14px;line-height:1.35}
 .nt-gloss-link:hover{text-decoration:underline;color:var(--acc,var(--tx))}
+.nt-gloss-sec{margin:10px 0 4px;font-size:12.5px;font-style:italic;color:var(--mut)}

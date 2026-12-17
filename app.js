@@ -1,4 +1,4 @@
-// Pato app 2.3.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.3.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -5706,6 +5706,68 @@ function ntGlossClassifica(titulo){
   for(const [area,org,rx] of NT_GLOSS_REGRAS)if(rx.test(t))return [area,org];
   return ['Outras Áreas','Geral'];
 }
+const NT_GLOSS_WHO={
+  'Estômago':[
+    ['',[/introducao/]],
+    ['Tumores epiteliais benignos e precursores',[/polipos?\s+das\s+glandulas\s+fundicas/,/polipos?\s+hiperplasic/,/displasia\s+gastrica/,/adenoma\s+da\s+glandula\s+pilorica/,/adenoma\s+da\s+glandula\s+oxintica/]],
+    ['Tumores epiteliais malignos',[/adenocarcinoma\s+gastrico/,/celulas\s+escamosas/,/adenoescamoso/,/indiferenciado/]]
+  ],
+  'Duodeno e Ampola':[
+    ['',[/introducao/]],
+    ['Tumores epiteliais benignos e precursores',[/adenoma\s+nao\s+ampular/,/neoplasia\s+adenomatosa\s+ampular/]],
+    ['Tumores epiteliais malignos',[/adenocarcinoma\s+nao\s+ampular/,/adenocarcinoma\s+ampular/]]
+  ],
+  'Pâncreas':[
+    ['Tumores exócrinos benignos e precursores',[/neoplasias?\s+serosas?/,/cisto\s+mucinoso\s+simples/,/\bipmn\b|papilar\s+mucinosa/,/\bmcn\b|cistica\s+mucinosa/]],
+    ['Tumores exócrinos malignos',[/adenocarcinoma\s+ductal/,/celulas\s+acinares/,/pancreatoblastoma/,/pseudopapilar/]]
+  ],
+  'Fígado e Vias Biliares':[
+    ['Tumores epiteliais benignos e precursores',[/adenoma\s+hepatocelular/,/hiperplasia\s+nodular/,/lesoes\s+nodulares/]],
+    ['Tumores epiteliais malignos',[/carcinoma\s+hepatocelular|\bchc\b/,/colangiocarcinoma/]]
+  ]
+};
+const NT_GLOSS_ORG_ORD=['Esôfago','Estômago','Duodeno e Ampola','Intestino e Cólon','Fígado e Vias Biliares','Pâncreas','Geral'];
+function ntGlossTituloCurto(titulo,org){
+  const t=String(titulo||'').trim();
+  const n=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const mapaPrefixos={
+    'Estômago':['estomago'],
+    'Duodeno e Ampola':['duodeno e ampola','duodeno','ampola'],
+    'Esôfago':['esofago'],
+    'Intestino e Cólon':['intestino e colon','colon e reto','colon','intestino'],
+    'Fígado e Vias Biliares':['figado e vias biliares','figado','vias biliares'],
+    'Pâncreas':['pancreas']
+  };
+  const prefs=mapaPrefixos[org]||[org];
+  const tn=n(t);
+  for(const p of prefs){
+    const pn=n(p);
+    if(tn.startsWith(pn)){
+      const resto=t.slice(p.length).replace(/^\s*[:\-–·]\s*/,'').trim();
+      if(resto)return resto;
+    }
+  }
+  return t||'Sem título';
+}
+function ntGlossAgrupaWho(org,lista){
+  const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const secs=NT_GLOSS_WHO[org];
+  if(!secs)return [['',lista.slice().sort((a,b)=>ntGlossTituloCurto(a.titulo,org).localeCompare(ntGlossTituloCurto(b.titulo,org),'pt-BR'))]];
+  const usados=new Set(),out=[];
+  for(const [nomeSec,regras] of secs){
+    const itens=[];
+    for(const rx of regras){
+      for(const p of lista){
+        if(usados.has(p.id))continue;
+        if(rx.test(norm(p.titulo))){itens.push(p);usados.add(p.id)}
+      }
+    }
+    if(itens.length)out.push([nomeSec,itens]);
+  }
+  const resto=lista.filter(p=>!usados.has(p.id)).sort((a,b)=>ntGlossTituloCurto(a.titulo,org).localeCompare(ntGlossTituloCurto(b.titulo,org),'pt-BR'));
+  if(resto.length)out.push([out.length?'Outros':'',resto]);
+  return out;
+}
 function ntGlossarioHtml(filtro=''){
   const pastaAulas=ntPastas().find(p=>String(p.titulo||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase()==='aulas');
   const pgs=ntPaginasMeta().filter(p=>p.id!=='notas'&&!p.oculta&&(!pastaAulas||ntPastaDa(p)===pastaAulas.id));
@@ -5721,9 +5783,18 @@ function ntGlossarioHtml(filtro=''){
   }
   const corpo=[...mapa.entries()].map(([area,orgs])=>{
     const total=[...orgs.values()].reduce((s,a)=>s+a.length,0);
-    const sub=[...orgs.entries()].map(([org,lista])=>{
-      const links=lista.sort((a,b)=>String(a.titulo||'').localeCompare(String(b.titulo||''),'pt-BR')).map(p=>`<li class="nt-gloss-it"><a class="nt-gloss-link" href="${esc(ntAbaUrl(p.id))}" onclick="return ntPgClique(event,'${esc(p.id)}')">${esc(p.titulo||'Sem título')}</a></li>`).join('');
-      return `<div class="nt-gloss-org"><h3>${esc(org)} <span class="nt-pt-n">${lista.length}</span></h3><ul>${links}</ul></div>`;
+    const orgOrd=[...orgs.entries()].sort((a,b)=>{
+      const ia=NT_GLOSS_ORG_ORD.indexOf(a[0]),ib=NT_GLOSS_ORG_ORD.indexOf(b[0]);
+      if(ia>=0&&ib>=0)return ia-ib;if(ia>=0)return -1;if(ib>=0)return 1;
+      return a[0].localeCompare(b[0],'pt-BR');
+    });
+    const sub=orgOrd.map(([org,lista])=>{
+      const grupos=ntGlossAgrupaWho(org,lista);
+      const blocos=grupos.map(([sec,itens])=>{
+        const links=itens.map(p=>`<li class="nt-gloss-it"><a class="nt-gloss-link" href="${esc(ntAbaUrl(p.id))}" title="${esc(p.titulo||'Sem título')}" onclick="return ntPgClique(event,'${esc(p.id)}')">${esc(ntGlossTituloCurto(p.titulo,org))}</a></li>`).join('');
+        return (sec?`<p class="nt-gloss-sec">${esc(sec)}</p>`:'')+`<ul>${links}</ul>`;
+      }).join('');
+      return `<div class="nt-gloss-org"><h3>${esc(org)} <span class="nt-pt-n">${lista.length}</span></h3>${blocos}</div>`;
     }).join('');
     return `<section class="nt-gloss-area"><h2>${esc(area)} <span class="nt-pt-n">${total}</span></h2><div class="nt-gloss-orgs">${sub}</div></section>`;
   }).join('');
