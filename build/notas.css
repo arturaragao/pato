@@ -559,3 +559,16 @@ main:has(.nt.larga){max-width:100%}
 #nt_lat .nt-pg-it,#nt_lat .nt-pt-cab{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* 2.13.5: toggle vazio com a seta mais clara (como no Notion); os que têm conteúdo continuam iguais */
 .nt-pm .nt-tgl-vazio>.nt-seta{opacity:.42}
+
+.nt-gloss{max-width:860px;margin:0 auto;padding:8px 0 36px}
+.nt-gloss-cab{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--ln)}
+.nt-gloss-cab h1{margin:0 0 4px;font-size:24px;font-weight:700}
+.nt-gloss-busca{min-width:220px;padding:7px 11px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--tx);font-size:14px}
+.nt-gloss-area{margin-bottom:20px;padding:14px 16px;border:1px solid var(--ln);border-radius:12px;background:var(--card)}
+.nt-gloss-area h2{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:16px;font-weight:700}
+.nt-gloss-orgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.nt-gloss-org{padding:10px 12px;border-radius:9px;background:var(--card2)}
+.nt-gloss-org h3{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.nt-gloss-org ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:5px}
+.nt-gloss-link{color:var(--tx);text-decoration:none;font-size:14px;line-height:1.35}
+.nt-gloss-link:hover{text-decoration:underline;color:var(--acc,var(--tx))}
