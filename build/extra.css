@@ -277,7 +277,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .nt-pt-nome{min-height:48px;font-size:1rem}
   .nt-pt-n{display:inline;margin-left:auto;padding-left:8px;font-size:.8rem;font-weight:600;color:var(--mut);white-space:nowrap}
   .nt .nt-lat-acoes{flex-wrap:nowrap;gap:3px;overflow:visible;padding:0 0 8px}
-  .nt .nt-lat-acoes button{flex:1 1 auto;min-width:0;min-height:34px;padding:0 5px;font-size:.74rem;line-height:1;border-radius:8px;background:var(--card2);color:var(--tx)}
+  .nt .nt-lat-acoes button{flex:1 1 auto;min-width:0;min-height:44px;padding:0 5px;font-size:.74rem;line-height:1;border-radius:8px;background:var(--card2);color:var(--tx)}
   /* 7 (1.2.0, item 12): sem barra flutuante acima do teclado; o botao "Aa" da fileira de cima mostra/esconde a fileira de formatacao */
   .nt-aa{display:inline-flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:-.02em;margin-left:auto}
   .nt-aa[aria-pressed="true"]{background:color-mix(in srgb,var(--pri) 14%,var(--card2));color:var(--pri-tx)}
@@ -316,7 +316,7 @@ details.fc-col[open]>.fc-col-sum .fc-col-ic{transform:rotate(0deg)}
   .fcbar{flex-wrap:nowrap;gap:6px;align-items:center}
   .fcbar-esq{gap:6px}
   .fcbar .fc-sair{padding:0 12px;min-height:36px}
-  .fcbar .qblocos select{min-height:36px;padding:0 8px;font-size:.88rem}
+  .fcbar .qblocos select{min-height:36px;padding:0 8px;font-size:max(1rem,16px)}
   .fcwrap{display:block;margin-bottom:6px}
   .fcwrap>.fcnav-bt{display:none}
   .fc-nav2{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0 12px;color:var(--mut);font-size:.82rem;font-weight:600}
@@ -341,7 +341,7 @@ main.pt-fade{animation:pt-fade .18s ease-out}
   .nt-corpo .nt-lat{left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto;max-width:none;overflow-x:hidden;overflow-y:auto;border:1px solid var(--bd);border-radius:20px;padding:0 14px 16px;animation:pt-fade .18s ease-out}
   .nt-lat-cab{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;margin:0 -14px 6px;padding:10px 8px 8px 16px;background:var(--card);border-bottom:1px solid var(--bd);border-radius:20px 20px 0 0;touch-action:none}
   .nt-lat-cab b{font-size:1.05rem}
-  .nt-lat-x{width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--card2);color:var(--tx);font-size:1.05rem;line-height:1;cursor:pointer}
+  .nt-lat-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--card2);color:var(--tx);font-size:1.05rem;line-height:1;cursor:pointer}
   .nt-corpo:not(.lat-off) .nt-lat-fundo{background:rgba(20,15,35,.5)}
   /* 15. titulo alinhado a esquerda com o texto; setas voltar/avancar numa linha propria pequena acima */
   .nt .nt-titulo-wrap{display:block;padding-left:26px;margin-top:32px}
@@ -351,7 +351,7 @@ main.pt-fade{animation:pt-fade .18s ease-out}
   .nt .nt-pagina-titulo{display:block;min-height:0;width:100%;text-align:left;font-size:28px}
   /* 16. leitura como app: toggles com alvo de toque maior, linha inteira clicavel */
   .nt-pm [data-type="details"]{margin:3px 0}
-  .nt .nt-seta{width:44px;height:44px;font-size:.85rem;line-height:44px}
+  .nt .nt-seta{display:flex;align-items:center;justify-content:center;width:28px;height:44px;font-size:0;line-height:1}
   .nt-pm summary{min-height:44px;display:flex;align-items:center}
   .nt-pm p{margin:.5em 0}
   .nt .nt-img-wrap{margin:10px 0}
@@ -438,3 +438,8 @@ header nav button.nav-extra{display:none}
 .fc-img-w.carregando .fc-img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .gal .galm>img.img-carregando,.gal .galt>img.img-carregando{opacity:0}
 @media(prefers-reduced-motion:reduce){.fc-img-w.carregando::before{animation:none}}
+
+/* 2.4.0: teclado virtual ativo (iPhone/Android) — esconde abas e botão + para dar espaço ao texto */
+body.nt-teclado-on header nav{display:none!important}
+body.nt-teclado-on .qa-fab{display:none!important}
+body.nt-teclado-on main{padding-bottom:calc(16px + var(--kb,0px) + env(safe-area-inset-bottom,0px))!important}

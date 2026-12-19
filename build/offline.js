@@ -115,9 +115,9 @@ async function ofLigar(){
       await ofPrazo(BCBR?.passarChaveSW?.(),2000);
       await ofPrazo(navigator.serviceWorker.ready,4000);
       try{
-        const v='bcbr-'+(window.BCBR_VERSAO||'1'),c=await ofPrazo(caches.open(v),2000);
+        const v='pato-'+(window.BCBR_VERSAO||'1'),c=await ofPrazo(caches.open(v),2000);
         if(c){
-          const urls=['./','./index.html','./shim.js','./app.js','./vendor/tiptap.js','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./icon-mask.png','./apple-touch-icon.png'];
+          const urls=['./','./index.html','./shim.js','./app.js','./vendor/tiptap.js','./vendor/kit-ui/kit-ui.css','./vendor/kit-ui/kit-ui.js','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./icon-mask.png','./apple-touch-icon.png','./atlas/atlas-app.js'];
           await ofPrazo(Promise.all(urls.map(async u=>{if(!(await c.match(u)))try{const r=await fetch(u,{cache:'no-cache',signal:AbortSignal.timeout?.(4000)});if(r.ok)await c.put(u,r)}catch(e){}})),5000);
         }
       }catch(e){}
@@ -130,7 +130,9 @@ async function ofLigar(){
 }
 async function ofDesligar(){
   if(OF.baixando)return;
-  if(!confirm('Remover a cópia offline deste computador?'))return;
+  const pends = typeof window!=='undefined' && typeof window.ntImgsPendentes==='function' ? (window.ntImgsPendentes()||[]) : [];
+  const msg = pends.length > 0 ? `Remover a cópia offline deste computador? Há ${pends.length} imagem(ns) ainda não enviada(s) que serão mantidas neste aparelho até subirem.` : 'Remover a cópia offline deste computador?';
+  if(!confirm(msg))return;
   try{localStorage.removeItem(OF_LS);localStorage.removeItem(OF_FLAG)}catch(e){}
   try{
     if('serviceWorker' in navigator){
@@ -140,8 +142,15 @@ async function ofDesligar(){
   }catch(e){}
   try{
     if(typeof caches!=='undefined'){
+      const pendSet=new Set(pends.map(n=>{let s=String(n||'');try{s=decodeURIComponent(s)}catch(e){}return s.normalize('NFC')}));
+      const ehPend=req=>{try{const m=String(req?.url||req||'').match(/\/img\/([^?#]+)/);if(!m)return true;let nm=m[1];try{nm=decodeURIComponent(nm)}catch(e){}return pendSet.has(nm.normalize('NFC'))}catch(e){return true}};
       const ks=await caches.keys();
-      await Promise.all(ks.filter(k=>k.startsWith('bcbr-')).map(k=>caches.delete(k)));
+      await Promise.all(ks.filter(k=>k.startsWith('pato-')&&k!=='pato-cfg').map(async k=>{
+        if(k==='pato-img'&&pends.length>0){
+          const c=await caches.open(k),reqs=await c.keys();
+          await Promise.all(reqs.filter(req=>!ehPend(req)).map(req=>c.delete(req)));
+        }else await caches.delete(k);
+      }));
     }
   }catch(e){}
   OF.tamUso=null;await ofCalculaTamanho();ofPintaBtn();ofPinta();
@@ -160,11 +169,11 @@ window.addEventListener('online',ofPinta);window.addEventListener('offline',ofPi
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ofAtivo())ofAtualizaFundo()});
 setInterval(ofPinta,2000);
 setTimeout(()=>{
+  navigator.storage?.persist?.().catch(()=>{});
   ofPintaBtn();ofCalculaTamanho();
   const bt=document.getElementById('of_btn');
   if(bt){bt.addEventListener('mouseenter',()=>ofCalculaTamanho());bt.addEventListener('focus',()=>ofCalculaTamanho())}
   if(ofAtivo()){
-    navigator.storage?.persist?.().catch(()=>{});
     if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(r=>{if(!r)navigator.serviceWorker.register('./sw.js').catch(()=>{})}).catch(()=>{});
     ofAtualizaFundo();
   }

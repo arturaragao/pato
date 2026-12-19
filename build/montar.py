@@ -2,7 +2,8 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "2.3.1"
+VERSAO = "2.4.0"
+# 2.4.0: Notas — porte completo do Radio 2.15.x + correções exclusivas iPhone/PWA (offline pato-*, sw cache reload, Kit UI v3 Lavanda & Sálvia, contraste WCAG >=4,5, proteção de texto, alvos 44px, X centralizado, anti-zoom iOS, teclado visualViewport, filtro sem Recentes, Voltar Atlas/Glossário, performance, SVG Lucide, popover nativo, Sumário >=3 itens no PC)
 # 1.4.0: aba Painel (estatísticas por área da patologia, foco, treinar por tema; celular em "Mais"); cabeçalho da questão só com origem e ano; origem/ano fora da árvore de temas + filtro Origem; árvore das Questões no visual do Radio
 # 1.3.1: questões dissertativas (SBP): Ver resposta esperada + Acertei/Errei; resposta entra na busca; n de questão pode ser texto ("3a")
 # 1.65.0: sincronização durável em IndexedDB (Notas, Progresso, Semana), reenvio automático 30s/online/aba/abertura com backoff 403/429, merge 409 no progresso, aviso claro / faixa fixa >10 min ou erro de chave / detalhes / exportar pendências / beforeunload, e migração de flashcards fundidos (v:2 + resumos/fundidos.json)
@@ -217,12 +218,13 @@ open(f"{R}/app.js", "w", encoding="utf8").write(f"// Pato app {VERSAO} — gerad
 
 css = open(f"{R}/build/extra.css", encoding="utf8").read() + open(f"{R}/build/semana.css", encoding="utf8").read() + open(f"{R}/build/questoes.css", encoding="utf8").read() + open(f"{R}/build/layout.css", encoding="utf8").read() + open(f"{R}/build/notas.css", encoding="utf8").read() + open(f"{R}/build/cascata.css", encoding="utf8").read() + open(f"{R}/build/pato-paineis.css", encoding="utf8").read()
 pwa = ('<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
-       '<meta name="theme-color" content="#221f2b" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#6f5aa8" media="(prefers-color-scheme: light)"><meta name="apple-mobile-web-app-capable" content="yes">')
+       '<meta name="theme-color" content="#221f2b" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#6f5aa8" media="(prefers-color-scheme: light)"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+       f'<link rel="stylesheet" href="vendor/kit-ui/kit-ui.css?v={VERSAO}">')
 head = head.replace("<style>", pwa + "<style>", 1).replace("</style>", css + "</style>", 1)
 # versão pequena ao lado do título
 assert head.count("</svg>Pato</div>") == 1
 head = head.replace("</svg>Pato</div>", f'</svg>Pato<small class="versao">v{VERSAO}</small></div>')
-open(f"{R}/index.html", "w", encoding="utf8").write(head + f'\n<script>window.BCBR_VERSAO="{VERSAO}"</script><script src="shim.js?v={VERSAO}"></script>\n</body></html>\n')
+open(f"{R}/index.html", "w", encoding="utf8").write(head + f'\n<script>window.BCBR_VERSAO="{VERSAO}"</script><script src="vendor/kit-ui/kit-ui.js?v={VERSAO}" defer></script><script src="shim.js?v={VERSAO}"></script>\n</body></html>\n')
 open(f"{R}/versao.txt", "w", encoding="utf8").write(VERSAO)  # o app confere ao abrir (atualização instantânea)
 sw_path = f"{R}/sw.js"
 sw = open(sw_path, encoding="utf8").read()
