@@ -912,6 +912,8 @@ function ntImgSelEnter(v){
   try{tr.setSelection(TT.pm.state.TextSelection.create(tr.doc,s.to+1))}catch(x){return false}
   v.dispatch(tr.scrollIntoView());return true;
 }
+// 2.5.0: teclado virtual do Android (keyCode 229): o Enter chega como beforeinput insertParagraph/insertLineBreak; mesmo efeito do Enter do PC, sem duplicar (se o keydown ja tratou, o beforeinput nem dispara)
+function ntImgSelBeforeInput(v,e){if(e.inputType!=='insertParagraph'&&e.inputType!=='insertLineBreak')return false;if(!ntImgSelEnter(v))return false;e.preventDefault();return true}
 function ntEscolheImagem(c=NT){
   // 1.49: o seletor fica no body (fora do editor, que pode ser redesenhado) e é aberto direto no gesto do usuário (galeria/câmera no celular).
   c.posImg=c.ed.state.selection.from;
@@ -2586,6 +2588,7 @@ function ntEditor(c,blocos,aoMudar){
         if(e.key==='Enter'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&ntImgSelEnter(v)){e.preventDefault();return true}
         return false},   // (o evento copy cobre o menu e os teclados sem Ctrl+C)
       handleDOMEvents:{
+        beforeinput:(v,e)=>ntImgSelBeforeInput(v,e),
         mouseover:(v,e)=>{const d=c.lazy?.size&&e.target.closest?.('summary, .nt-seta')?.closest?.('[data-type="details"]');if(d?.dataset?.id)ntPreToggle(c,d.dataset.id);return false},
         pointerdown:(v,e)=>{const d=c.lazy?.size&&e.target.closest?.('[data-type="details"]');if(d?.dataset?.id)ntPreToggle(c,d.dataset.id);clearTimeout(c._lpT);c._lp=false;const im=e.pointerType==='touch'&&e.target.closest?.('img.nt-img');if(!im)return false;
           c._lpT=setTimeout(()=>{c._lp=true;try{const pos=v.posAtDOM(im.closest('.nt-img-wrap'),0);v.focus();v.dispatch(v.state.tr.setSelection(TT.pm.state.NodeSelection.create(v.state.doc,pos)))}catch(x){}},450);return false},
