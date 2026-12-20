@@ -1,7 +1,7 @@
 # Pato — app PWA de estudos de Patologia (Juliana)
 
 PWA de estudo/organização da Juliana (Notas, Tarefas, Flashcards, Questões SBP, Atlas Vivo de Patologia e Glossário das Aulas WHO), otimizado para iPhone (Safari/PWA) e PC. Uso pessoal. Repo PÚBLICO: só código, nada de questões, dados de paciente, tokens ou logins.
-Versão vigente: `versao.txt` (2.5.0 em 20/12/2026). Publicado em https://arturaragao.github.io/pato/.
+Versão vigente: `versao.txt` (2.6.0 em 20/12/2026). Publicado em https://arturaragao.github.io/pato/.
 Fonte da verdade dos dados: repo PRIVADO `arturaragao/pato-dados` (o app lê com a chave/auth de cada aparelho).
 Kit UI v3.0 (19/12/2026): `vendor/kit-ui/kit-ui.css` e `vendor/kit-ui/kit-ui.js` incluídos e pré-cacheados no `sw.js`, com ponte semântica Lavanda & Sálvia escopada em `build/notas.css` (sem sobrescrever o visual das outras abas).
 
