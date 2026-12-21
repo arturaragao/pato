@@ -2,7 +2,7 @@
 Uso: python build/montar.py  -> gera index.html e app.js na raiz. Não editar index.html/app.js à mão: editar aqui ou em fonte/."""
 import os, re
 R = os.path.join(os.path.dirname(__file__), "..")
-VERSAO = "2.6.0"
+VERSAO = "2.7.0"
 # 2.6.0: Notas — barras flutuantes inferiores (selecao de blocos, fotos copiadas, Desfazer) numa pilha unica que nunca se sobrepoe; aviso global sobe acima dela
 # 2.4.0: Notas — porte completo do Radio 2.15.x + correções exclusivas iPhone/PWA (offline pato-*, sw cache reload, Kit UI v3 Lavanda & Sálvia, contraste WCAG >=4,5, proteção de texto, alvos 44px, X centralizado, anti-zoom iOS, teclado visualViewport, filtro sem Recentes, Voltar Atlas/Glossário, performance, SVG Lucide, popover nativo, Sumário >=3 itens no PC)
 # 1.4.0: aba Painel (estatísticas por área da patologia, foco, treinar por tema; celular em "Mais"); cabeçalho da questão só com origem e ano; origem/ano fora da árvore de temas + filtro Origem; árvore das Questões no visual do Radio
