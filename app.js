@@ -1,4 +1,4 @@
-// Pato app 2.7.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.7.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -8995,7 +8995,7 @@ async function ofLigar(){
       try{
         const v='pato-'+(window.BCBR_VERSAO||'1'),c=await ofPrazo(caches.open(v),2000);
         if(c){
-          const urls=['./','./index.html','./shim.js','./app.js','./vendor/tiptap.js','./vendor/kit-ui/kit-ui.css','./vendor/kit-ui/kit-ui.js','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./icon-mask.png','./apple-touch-icon.png','./atlas/atlas-app.js'];
+          const urls=['./','./index.html','./shim.js','./app.js','./medidor.js','./vendor/tiptap.js','./vendor/kit-ui/kit-ui.css','./vendor/kit-ui/kit-ui.js','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./icon-mask.png','./apple-touch-icon.png','./atlas/atlas-app.js'];
           await ofPrazo(Promise.all(urls.map(async u=>{if(!(await c.match(u)))try{const r=await fetch(u,{cache:'no-cache',signal:AbortSignal.timeout?.(4000)});if(r.ok)await c.put(u,r)}catch(e){}})),5000);
         }
       }catch(e){}
