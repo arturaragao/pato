@@ -499,6 +499,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports={criarSyncNotas};
 // Adaptador do app. IndexedDB usa o store já compartilhado pelo shim; falhar é normal.
 const SyncNotas=typeof BCBR==='undefined'?null:criarSyncNotas({
   api:(p,o)=>BCBR.api(p,o),repo:BCBR.REPO,
+  atraso:8000,   // 2.7.3 (31/12/2026): junta as gravações de quem está digitando (antes 1,5 s = 2 commits por pausa). A fila já fica gravada no aparelho e sai na hora ao ocultar/fechar a aba.
   trava:fn=>{
     if(typeof navigator==='undefined'||!navigator.locks?.request)return fn();
     if(typeof AbortController!=='function'||typeof setTimeout!=='function')return navigator.locks.request('pato-paginas-v2',fn);
