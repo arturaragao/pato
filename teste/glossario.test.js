@@ -50,3 +50,31 @@ test('2.7.4: esôfago, jejuno/íleo, apêndice e cólon/reto saem na ordem da WH
     assert.strictEqual(ctx.ntGlossTituloCurto(lista[1].titulo, org), nomes[1]);
   }
 });
+
+test('2.8.0: subtítulos do glossário em Title Case (partículas minúsculas), nome em inglês e abas', () => {
+  const m = s.match(/const NT_GLOSS_MINUSC=[\s\S]*?\nfunction ntGlossTitulo\(t\)\{[^\n]*\}/);
+  assert.ok(m, 'ntGlossTitulo deve existir');
+  const ctx = {}; vm.runInNewContext(m[0], ctx);
+  assert.strictEqual(ctx.ntGlossTitulo('Tumores epiteliais benignos e precursores'), 'Tumores Epiteliais Benignos e Precursores');
+  assert.strictEqual(ctx.ntGlossTitulo('Tumores epiteliais malignos'), 'Tumores Epiteliais Malignos');
+  assert.strictEqual(ctx.ntGlossTitulo('Tumores exócrinos benignos e precursores'), 'Tumores Exócrinos Benignos e Precursores');
+  assert.match(s, /esc\(ntGlossTitulo\(sec\)\)/);
+  assert.match(s, /nt-gloss-en/);
+  assert.match(s, /function ntGlossAbasHtml\(\)/);
+  assert.match(s, /Por Órgão \(OMS\)[\s\S]*Por Tema \(Atlas\)/);
+});
+
+test('2.8.0: Voltar de uma aula aberta pelo Glossário/Atlas volta para ele; lateral sem pasta Atlas e com o Glossário na pasta Aulas', () => {
+  assert.match(s, /const espSai=ntEspSnap\(\)/);
+  assert.match(s, /const sai=espSai\|\|/);
+  assert.match(s, /const atual=ntEspSnap\(\)\|\|/);
+  assert.match(s, /if\(id===NT_GLOSS\)\{ntGlossarioAbre\(op\);return\}/);
+  assert.match(s, /if\(!op\.restaura&&!op\.semPilha\)ntEmpilhaAntesEspecial\(NT_GLOSS\)/);
+  assert.match(s, /if\(p\.id===NT_AT_PT\)return '';/);
+  assert.match(s, /nt-pg-gloss/);
+});
+
+test('2.8.0: apagar o título inteiro não grava título vazio', () => {
+  assert.match(s, /if\(!el\.value\.trim\(\)&&String\(p\.titulo\|\|''\)\.trim\(\)\)return;/);
+  assert.match(s, /onblur="ntTituloSai\(this\)"/);
+});

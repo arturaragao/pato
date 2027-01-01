@@ -422,7 +422,7 @@
       } catch (e) { return null; }
     };
     const lerFcQuestoes = (t) => { try { const j = t ? JSON.parse(t) : null; return j && Array.isArray(j.cards) ? j : (Array.isArray(j) ? { v: 1, cards: j } : null); } catch (e) { return null; } };
-    const [q, m, mt, tax, sim, resArr, fqArr] = await Promise.all([
+    const [q, m, mt, tax, sim, resArr, fqArr, gls] = await Promise.all([
       pegar("questoes.json"),
       sha["metodologia.md"] ? pegar("metodologia.md") : "",
       metodos(),
@@ -430,6 +430,7 @@
       opcional("simulados-pr.json"),
       pastaArquivos("resumos", [["indice.json", "f:resumos-indice.json"], ["fundidos.json", "f:resumos-fundidos.json"]]),
       pastaArquivos("flashcards", [["questoes.json", "f:flashcards-questoes.json"]]),
+      opcional("glossario-aulas.json"),
     ]);
     const [rs, rf] = resArr, [fq] = fqArr;
     if (!fundo) {
@@ -440,6 +441,7 @@
       window.METODO = m;
       window.METODOS_DADOS = mt ? JSON.parse(mt) : null;
       window.TAXONOMIA_PR = tax ? JSON.parse(tax) : null;
+      try { window.GLOSS_AULAS = gls ? JSON.parse(gls) : null; } catch (e) { window.GLOSS_AULAS = null; }
       window.SIMULADOS_PR = sim ? JSON.parse(sim) : null;
     }
     return mudou;
@@ -447,6 +449,7 @@
   async function dadosDoCache() {
     const q = await kvGet("f:questoes.json"), m = await kvGet("f:metodologia.md"), mt = await kvGet("f:metodos.json");
     if (!q) return false;
+    try { const g = await kvGet("f:glossario-aulas.json"); window.GLOSS_AULAS = g && g.txt ? JSON.parse(g.txt) : null; } catch (e) { window.GLOSS_AULAS = null; }
     const tax = await kvGet("f:taxonomia-pr.json"), sim = await kvGet("f:simulados-pr.json"), rs = await kvGet("f:resumos-indice.json"), rf = await kvGet("f:resumos-fundidos.json"), fq = await kvGet("f:flashcards-questoes.json");
     try { const j = rs && rs.txt ? JSON.parse(rs.txt) : null; window.RESUMOS_IDX = Array.isArray(j) ? j : null; } catch (e) { window.RESUMOS_IDX = null; }
     try {
