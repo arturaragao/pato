@@ -1,4 +1,4 @@
-// Pato app 2.8.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.8.1 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -3088,11 +3088,25 @@ function ntTituloAuto(el){
   el.style.height=el.scrollHeight+'px';
 }
 if(typeof window!=='undefined')window.addEventListener('resize',()=>ntTituloAuto(document.getElementById('nt_titulo')));
-function ntTituloSai(el){const p=NT.paginaDados;if(el&&p&&!el.value.trim()&&String(p.titulo||'').trim()){el.value=p.titulo;ntTituloAuto(el);if(typeof toast==='function')toast('O título não pode ficar vazio: voltou o anterior.')}}
+// 2.8.1: nas aulas (pasta Aulas), o campo mostra o título como no Glossário; o prefixo do órgão continua gravado (busca e lateral)
+function ntTituloPartes(pg=NT.paginaDados){
+  const t=String(pg?.titulo||''),vazio={prefixo:'',curto:t,org:'',en:''};
+  if(!pg||typeof ntGlossOnde!=='function')return vazio;
+  const pa=ntPastas().find(f=>String(f.titulo||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase()==='aulas');
+  if(!pa||(pg.pasta||'')!==pa.id)return vazio;
+  const [,org]=ntGlossOnde(pg),curto=ntGlossTituloCurto(t,org),en=ntGlossDados(pg.id)?.en||'';
+  const prefixo=curto!==t&&t.endsWith(curto)?t.slice(0,t.length-curto.length):'';
+  return {prefixo,curto:prefixo?curto:t,org:org==='Geral'?'':org,en};
+}
+const ntTituloVisivel=pg=>ntTituloPartes(pg).curto;
+function ntAulaMetaHtml(){const q=ntTituloPartes();if(!q.org&&!q.en)return '';return `<div class="nt-aula-meta" id="nt_aula_meta">${q.org?`<span>Sistema Digestivo › ${esc(q.org)}</span>`:''}${q.en?`<span class="nt-aula-en" lang="en">${esc(q.en)}</span>`:''}</div>`}
+function ntAulaMetaPinta(){const w=document.querySelector('.nt-titulo-wrap');if(!w)return;w.querySelector('.nt-aula-meta')?.remove();const h=ntAulaMetaHtml();if(h)document.getElementById('nt_titulo')?.insertAdjacentHTML('beforebegin',h)}
+function ntTituloSai(el){const p=NT.paginaDados;if(el&&p&&!el.value.trim()&&String(p.titulo||'').trim()){el.value=ntTituloVisivel(p);ntTituloAuto(el);if(typeof toast==='function')toast('O título não pode ficar vazio: voltou o anterior.')}}
 function ntTituloSalva(){
-  const el=document.getElementById('nt_titulo'),p=NT.paginaDados;if(!el||!p||p.titulo===el.value)return;
+  const el=document.getElementById('nt_titulo'),p=NT.paginaDados;if(!el||!p)return;
+  const novo=ntTituloPartes(p).prefixo+el.value;if(p.titulo===novo)return;
   if(!el.value.trim()&&String(p.titulo||'').trim())return;   // 2.8.0: apagar o título inteiro não grava (a aula "Sem título" de 22/12 nasceu assim)
-  p.titulo=el.value;p.atualizado=ntAgora();SyncNotas.salvarPagina(p);document.title=p.titulo||'Sem título';ntLateralPinta();
+  p.titulo=novo;p.atualizado=ntAgora();SyncNotas.salvarPagina(p);document.title=p.titulo||'Sem título';ntLateralPinta();
 }
 
 // ===== Estado aberto/fechado dos toggles: por aparelho (localStorage), fora do documento =====
@@ -5813,7 +5827,7 @@ async function ntSincroniza(){
     NT.paginaDados=p;ntAplicaLargura();
     if(NT._progFlush)NT._progFlush();
     if(NT.ed&&!ntIgual(p.doc.blocos,NT.shown)){const v=ntValidos(p.doc.blocos);if(v.ruins.length||v.corrompido)return;ntAplicaNoEditor(NT,p.doc.blocos);NT.shown=p.doc.blocos}
-    const titulo=document.getElementById('nt_titulo');if(titulo&&document.activeElement!==titulo){titulo.value=p.titulo||'';ntTituloAuto(titulo)}
+    const titulo=document.getElementById('nt_titulo');if(titulo&&document.activeElement!==titulo){titulo.value=ntTituloVisivel(p);ntTituloAuto(titulo);ntAulaMetaPinta()}
   }catch(e){NT.erro=e.message}
 }
 async function ntMonta(){
@@ -6064,7 +6078,7 @@ function ntAtualizaCabecalho(){
     }else lat?.remove();
     wrap.querySelector('.nt-aparece-wrap')?.remove();
     const ap=ntApareceBtnHtml();if(ap)wrap.insertAdjacentHTML('beforeend',ap);
-    tit.value=NT.paginaDados?.titulo||'';ntTituloAuto(tit);
+    tit.value=ntTituloVisivel(NT.paginaDados);ntTituloAuto(tit);ntAulaMetaPinta();
     const main=conteudo.querySelector('.nt-conteudo-main')||conteudo;
     main.querySelector('.nt-rs')?.remove();
     const rs=ntResumoBtn();if(rs)main.insertAdjacentHTML('beforeend',rs);
@@ -6090,7 +6104,7 @@ function vNotas(){
   setTimeout(ntMonta,0);
   const lat=ntLateralAberta(),trilha=ntTrilhaHtml(),navHtml=ntNavLatHtml(),latTrilha=(trilha||navHtml)?`<div class="nt-lat-trilha">${trilha}${navHtml}</div>`:'';
   const navEsp=(NT.laudos||NT.atlas||NT.prel||NT.glossario)&&NTN.pilha.length?navHtml:'';
-  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${NT.atlas?' atlas-vivo':''}${NT.glossario?' glossario':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo${ntFmtOn()?' fmt':''}"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-aa" id="nt_aa" aria-label="Formatação do texto" title="Mostrar ou esconder a formatação" aria-pressed="${ntFmtOn()}" onclick="ntFmtAlterna(this)">Aa</button><button type="button" class="b s nt-busca-bt" aria-label="Buscar" title="Buscar" onclick="bgAbre()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.atlas?NT_ATLAS:NT.glossario?NT_GLOSS:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">${NT_SVG.ext}</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`${navEsp}<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.atlas?`${navEsp}${ntGlossAbasHtml()}<div id="nt_raiz" class="nt-atlas-raiz"><div class="card"><p class="mut">Carregando Atlas…</p></div></div>`:NT.glossario?`${navEsp}${ntGlossAbasHtml()}<div id="nt_raiz" class="nt-gloss-raiz"></div>`:NT.prel?`${navEsp}<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-conteudo-wrap"><div class="nt-conteudo-main"><div class="nt-titulo-wrap">${latTrilha}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onblur="ntTituloSai(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(NT.paginaDados?.titulo||'')}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}</div>${ntTocHtml(NT)}</div>`}</div></div></div>`;
+  return `<div class="nt${NT.prel?' prel':''}${NT.laudos?' laudos':''}${NT.atlas?' atlas-vivo':''}${NT.glossario?' glossario':''}${ntPaginaLarga()?' larga':''}${ntPaginaAtlas()?' atlas':''}"><div class="nt-topo${ntFmtOn()?' fmt':''}"><button type="button" class="b s nt-lat-bt" id="nt_lat_bt" onclick="ntLateralAlterna()" title="Passe o mouse para ver a lista de páginas; clique para fixar ou soltar" aria-label="Páginas" aria-expanded="${lat}">☰</button><button type="button" class="nt-inicio${NT.pagina==='notas'?' on':''}" id="nt_inicio" onclick="ntPainelAbre('notas')" aria-pressed="${NT.pagina==='notas'}">Notas</button><div class="nt-barra-slot" id="nt_barra"></div><button type="button" class="b s nt-aa" id="nt_aa" aria-label="Formatação do texto" title="Mostrar ou esconder a formatação" aria-pressed="${ntFmtOn()}" onclick="ntFmtAlterna(this)">Aa</button><button type="button" class="b s nt-busca-bt" aria-label="Buscar" title="Buscar" onclick="bgAbre()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button><button type="button" class="b s nt-pg-opcoes" aria-label="Opções da página" onclick="ntPaginaMenu(NT.pagina,event.clientX,event.clientY)">⋯</button><button type="button" class="b s nt-aba-bt" id="nt_aba_bt" onclick="ntAbaAbre(NT.laudos?NT_LAUDOS:NT.prel?NT_PREL:NT.atlas?NT_ATLAS:NT.glossario?NT_GLOSS:NT.pagina||'notas')" title="Abrir as Notas em outra aba do navegador" aria-label="Abrir as Notas em nova aba">${NT_SVG.ext}</button></div>${SM.erro?'<p class="sm-err">Alterações salvas neste aparelho; sincronização pendente.</p>':''}<div class="nt-corpo${lat?'':' lat-off'}" style="--nt-lat-w:${ntLatW()}px"><aside class="nt-lat" id="nt_lat" aria-label="Páginas">${ntLateralHtml()}</aside><div class="nt-lat-rz" id="nt_lat_rz" role="separator" aria-orientation="vertical" aria-label="Largura da barra de páginas" title="Arraste para mudar a largura (duplo clique volta ao padrão)"></div><div class="nt-lat-fundo" onclick="ntLateralAlterna()"></div><div class="nt-conteudo">${NT.laudos?`${navEsp}<div id="nt_raiz" class="nt-laudos-raiz"><div class="card"><p class="mut">Carregando Banco de Laudos…</p></div></div>`:NT.atlas?`${navEsp}${ntGlossAbasHtml()}<div id="nt_raiz" class="nt-atlas-raiz"><div class="card"><p class="mut">Carregando Atlas…</p></div></div>`:NT.glossario?`${navEsp}${ntGlossAbasHtml()}<div id="nt_raiz" class="nt-gloss-raiz"></div>`:NT.prel?`${navEsp}<div id="nt_raiz" class="nt-prel-raiz">${vPreliminares()}</div>`:`<div class="nt-conteudo-wrap"><div class="nt-conteudo-main"><div class="nt-titulo-wrap">${latTrilha}${ntAulaMetaHtml()}<textarea id="nt_titulo" class="nt-pagina-titulo" rows="1" aria-label="Título da página" placeholder="Sem título" maxlength="200" oninput="ntTituloAuto(this);ntTituloSalva()" onblur="ntTituloSai(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();NT.ed?.commands.focus()}">${esc(ntTituloVisivel(NT.paginaDados))}</textarea>${ntApareceBtnHtml()}</div><div id="nt_raiz"></div>${ntResumoBtn()}</div>${ntTocHtml(NT)}</div>`}</div></div></div>`;
 }
 
 // ===== Páginas (1.41): bloco-link, dados, painel flutuante, barra lateral =====
@@ -6342,14 +6356,14 @@ async function ntAtlasMonta(){
 }
 const NT_GLOSS='glossario-aulas';
 const NT_GLOSS_REGRAS=[
-  ['Trato Gastrointestinal','Estômago',/\bestomag|\bgastric|\bfundic|\boxint|\bpilor/],
-  ['Trato Gastrointestinal','Duodeno e Ampola',/\bduoden|\bampol|\bvater/],
-  ['Trato Gastrointestinal','Esôfago',/\besofag|\bbarrett/],
-  ['Trato Gastrointestinal','Jejuno e Íleo',/\bjejun|\bileo\b|\bileal/],
-  ['Trato Gastrointestinal','Apêndice',/\bapendic/],
-  ['Trato Gastrointestinal','Cólon e Reto',/\bcolon\b|\bcolonic|\breto\b|\bretal|\bcolorret|\bintestin/],
-  ['Trato Gastrointestinal','Fígado e Vias Biliares',/\bfigad|\bhepat|\bchc\b|\bcolangio|\bvesicul|\bbiliar/],
-  ['Trato Gastrointestinal','Pâncreas',/\bpancrea|\bipmn\b|\bmucinos|\bseros/],
+  ['Sistema Digestivo','Estômago',/\bestomag|\bgastric|\bfundic|\boxint|\bpilor/],
+  ['Sistema Digestivo','Duodeno e Ampola',/\bduoden|\bampol|\bvater/],
+  ['Sistema Digestivo','Esôfago',/\besofag|\bbarrett/],
+  ['Sistema Digestivo','Jejuno e Íleo',/\bjejun|\bileo\b|\bileal/],
+  ['Sistema Digestivo','Apêndice',/\bapendic/],
+  ['Sistema Digestivo','Cólon e Reto',/\bcolon\b|\bcolonic|\breto\b|\bretal|\bcolorret|\bintestin/],
+  ['Sistema Digestivo','Fígado e Vias Biliares',/\bfigad|\bhepat|\bchc\b|\bcolangio|\bvesicul|\bbiliar/],
+  ['Sistema Digestivo','Pâncreas',/\bpancrea|\bipmn\b|\bmucinos|\bseros/],
   ['Mama','Mama',/\bmama\b|\bmamar|\bfiloid|\bductal|\blobular/],
   ['Ginecopatologia','Ovário',/\bovari/],
   ['Ginecopatologia','Útero e Endométrio',/\buter|\bendometr|\bmiometr|\bleiomio/],
@@ -6466,9 +6480,10 @@ function ntGlossOnde(p){
 }
 function ntGlossAbasHtml(){
   const g=!!NT.glossario,areas=typeof ntAtlasOrdemAreas==='function'?ntAtlasOrdemAreas():[];
-  const ajuda=t=>`<span class="nt-gloss-ajuda" tabindex="0" role="img" aria-label="${esc(t)}" title="${esc(t)}">?</span>`;
+  const ajuda=`<span class="nt-ajuda" tabindex="0" role="button" aria-label="Como usar o Glossário das Aulas"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="11.4" r=".8" fill="currentColor"/></svg><span class="nt-ajuda-pop" role="tooltip"><b>Por Órgão</b>: cada aula uma vez, na ordem da OMS (órgão, grupo, entidade). O Voltar de uma aula traz de volta para cá.<br><b>Por Tema</b>: junta o mesmo tópico de todas as aulas (Visão Geral, Neoplasias, IHQ e Molecular, Contexto Clínico), editável aqui mesmo.</span></span>`;
   const chips=!g?`<div class="nt-gloss-areas" role="group" aria-label="Área do Atlas"><button type="button" class="nt-gloss-chip${!NT.atlasArea?' on':''}" onclick="ntAtlasAbre('')">Todas</button>${areas.map(a=>`<button type="button" class="nt-gloss-chip${NT.atlasArea===a?' on':''}" onclick="ntAtlasAbre('${esc(a)}')">${esc(ntAtlasNomeArea(a))}</button>`).join('')}</div>`:'';
-  return `<div class="nt-gloss-abas" id="nt_gloss_abas"><div class="nt-gloss-abas-lin" role="tablist" aria-label="Glossário das Aulas"><button type="button" role="tab" aria-selected="${g}" class="nt-gloss-aba${g?' on':''}" onclick="ntGlossarioAbre()">Por Órgão (OMS)</button>${ajuda('Por Órgão: cada aula uma vez, na ordem da OMS (órgão, grupo e entidade), com o nome original em inglês. Clique para abrir a aula; o Voltar traz de volta para cá.')}<button type="button" role="tab" aria-selected="${!g}" class="nt-gloss-aba${!g?' on':''}" onclick="ntAtlasAbre('')">Por Tema (Atlas)</button>${ajuda('Por Tema: junta os mesmos tópicos de todas as aulas (Visão Geral, Neoplasias, IHQ e Molecular, Contexto Clínico), editáveis aqui mesmo. Use Organizar para escolher área e aulas.')}</div>${chips}</div>`;
+  const busca=g?`<input type="search" class="nt-gloss-busca" placeholder="Filtrar aulas…" aria-label="Filtrar aulas no glossário" value="${esc(NT.glossFiltro||'')}" oninput="ntGlossarioFiltra(this.value)">`:'';
+  return `<div class="nt-gloss-abas" id="nt_gloss_abas"><div class="nt-gloss-topo"><h1>Glossário das Aulas</h1><div class="nt-gloss-seg" role="tablist" aria-label="Modo do glossário"><button type="button" role="tab" aria-selected="${g}" class="nt-gloss-aba${g?' on':''}" onclick="ntGlossarioAbre()">Por Órgão</button><button type="button" role="tab" aria-selected="${!g}" class="nt-gloss-aba${!g?' on':''}" onclick="ntAtlasAbre('')">Por Tema</button></div>${ajuda}${busca}</div>${chips}</div>`;
 }
 function ntGlossarioHtml(filtro=''){
   const pastaAulas=ntPastas().find(p=>String(p.titulo||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase()==='aulas');
@@ -6493,21 +6508,19 @@ function ntGlossarioHtml(filtro=''){
     const sub=orgOrd.map(([org,lista])=>{
       const grupos=ntGlossAgrupaWho(org,lista);
       const blocos=grupos.map(([sec,itens])=>{
-        const links=itens.map(p=>{const en=ntGlossDados(p.id)?.en||'';return `<li class="nt-gloss-it"><a class="nt-gloss-link" href="${esc(ntAbaUrl(p.id))}" title="${esc(p.titulo||'Sem título')}" onclick="return ntPgClique(event,'${esc(p.id)}')">${esc(ntGlossTituloCurto(p.titulo,org))}</a>${en?` <span class="nt-gloss-en" lang="en">${esc(en)}</span>`:''}</li>`}).join('');
+        const links=itens.map(p=>`<li class="nt-gloss-it"><a class="nt-gloss-link" href="${esc(ntAbaUrl(p.id))}" title="${esc(p.titulo||'Sem título')}" onclick="return ntPgClique(event,'${esc(p.id)}')">${esc(ntGlossTituloCurto(p.titulo,org))}</a></li>`).join('');
         return (sec?`<p class="nt-gloss-sec">${esc(ntGlossTitulo(sec))}</p>`:'')+`<ul>${links}</ul>`;
       }).join('');
       return `<div class="nt-gloss-org"><h3>${esc(org)} <span class="nt-pt-n">${lista.length}</span></h3>${blocos}</div>`;
     }).join('');
     return `<section class="nt-gloss-area"><h2>${esc(area)} <span class="nt-pt-n">${total}</span></h2><div class="nt-gloss-orgs">${sub}</div></section>`;
   }).join('');
-  return `<div class="nt-gloss"><div class="nt-gloss-cab"><div><h1>Glossário das Aulas</h1><p class="mut">${pgs.length} ${pgs.length===1?'aula catalogada':'aulas catalogadas'} por grande área e órgão, na ordem da OMS</p></div><input type="search" class="nt-gloss-busca" placeholder="Filtrar aulas…" aria-label="Filtrar aulas no glossário" value="${esc(filtro)}" oninput="ntGlossarioFiltra(this.value)"></div>${corpo||'<p class="mut">Nenhuma aula encontrada.</p>'}</div>`;
+  return `<div class="nt-gloss">${corpo||'<p class="mut">Nenhuma aula encontrada.</p>'}</div>`;
 }
 function ntGlossarioFiltra(v){
   NT.glossFiltro=String(v||'');
   const r=document.getElementById('nt_raiz');if(!r||!NT.glossario)return;
-  const f=document.activeElement;const pos=f&&f.classList?.contains('nt-gloss-busca')?[f.selectionStart,f.selectionEnd]:null;
   r.innerHTML=ntGlossarioHtml(v);
-  if(pos){const n=r.querySelector('.nt-gloss-busca');n?.focus();try{n?.setSelectionRange(...pos)}catch(e){}}
 }
 function ntGlossarioMonta(){
   const raiz=document.getElementById('nt_raiz');if(!raiz||!NT.glossario)return;

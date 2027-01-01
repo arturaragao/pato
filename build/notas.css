@@ -688,14 +688,22 @@ body.nt-pilha-on .toast,body.nt-pilha-on .nl .nl-toast,body.nt-pilha-on .bcbr-of
   body.kb-on,body.nt-teclado-on{--nt-pilha-base:calc(var(--kb,0px) + 12px)}
 }
 
-/* 2.8.0: abas do Glossário das Aulas (Por Órgão / Por Tema), nome em inglês e ajuda (?) */
-.nt-gloss-abas{max-width:860px;margin:0 auto 12px;display:flex;flex-direction:column;gap:8px}
-.nt-gloss-abas-lin{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.nt-gloss-aba{min-height:44px;padding:8px 14px;border:1px solid var(--ln);border-radius:999px;background:var(--card);color:var(--tx);font-size:.9rem;cursor:pointer}
-.nt-gloss-aba.on{background:var(--acc,#6f5aa8);border-color:var(--acc,#6f5aa8);color:#fff}
-.nt-gloss-ajuda{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--ln);font-size:12px;color:var(--mut);cursor:help;margin-right:6px}
+/* 2.8.1: cabeçalho do Glossário das Aulas numa linha (título, abas compactas, ajuda e filtro) */
+.nt-gloss-abas{max-width:860px;margin:0 auto 14px;display:flex;flex-direction:column;gap:8px}
+.nt-gloss-topo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding-bottom:10px;border-bottom:1px solid var(--ln)}
+.nt-gloss-topo h1{margin:0;font-size:22px;font-weight:700;flex:0 0 auto}
+.nt-gloss-seg{display:inline-flex;padding:2px;border:1px solid var(--ln);border-radius:9px;background:var(--card2)}
+.nt-gloss-aba{min-height:32px;padding:4px 11px;border:0;border-radius:7px;background:transparent;color:var(--mut);font-size:.8rem;font-weight:600;cursor:pointer}
+.nt-gloss-aba.on{background:var(--card);color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.nt-gloss-topo .nt-gloss-busca{margin-left:auto;min-width:200px;padding:6px 10px}
+.nt-ajuda{position:relative;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;color:var(--mut);cursor:help;outline:none}
+.nt-ajuda:hover,.nt-ajuda:focus-visible{color:var(--acc,#6f5aa8);background:var(--card2)}
+.nt-ajuda-pop{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);z-index:30;width:min(300px,80vw);padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--card);color:var(--tx);font-size:.8rem;line-height:1.45;font-weight:400;box-shadow:0 8px 24px rgba(0,0,0,.12);opacity:0;visibility:hidden;transition:opacity .12s}
+.nt-ajuda:hover .nt-ajuda-pop,.nt-ajuda:focus .nt-ajuda-pop,.nt-ajuda:focus-within .nt-ajuda-pop{opacity:1;visibility:visible}
 .nt-gloss-areas{display:flex;flex-wrap:wrap;gap:6px}
-.nt-gloss-chip{min-height:36px;padding:5px 11px;border:1px solid var(--ln);border-radius:999px;background:var(--card2);color:var(--tx);font-size:.82rem;cursor:pointer}
+.nt-gloss-chip{min-height:30px;padding:3px 10px;border:1px solid var(--ln);border-radius:999px;background:var(--card2);color:var(--tx);font-size:.78rem;cursor:pointer}
 .nt-gloss-chip.on{border-color:var(--acc,#6f5aa8);font-weight:700}
-.nt-gloss-en{font-size:.78rem;font-style:italic;color:var(--mut)}
 .nt-pg-gloss .nt-pg-nome{font-weight:600;display:flex;align-items:center;gap:4px}
+.nt-aula-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 2px;font-size:.78rem;color:var(--mut)}
+.nt-aula-en{font-style:italic}
+@media (max-width:600px){.nt-gloss-topo .nt-gloss-busca{margin-left:0;flex:1 1 100%}}

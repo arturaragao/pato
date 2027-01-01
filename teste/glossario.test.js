@@ -14,7 +14,7 @@ test('2.3.1: ntGlossClassifica, ntGlossTituloCurto e ntGlossAgrupaWho seguem ord
   assert.ok(m, 'funções do glossário devem existir');
   const ctx = {};
   vm.runInNewContext(m[0], ctx);
-  assert.deepStrictEqual([...ctx.ntGlossClassifica('Estômago: Pólipos das Glândulas Fúndicas')], ['Trato Gastrointestinal', 'Estômago']);
+  assert.deepStrictEqual([...ctx.ntGlossClassifica('Estômago: Pólipos das Glândulas Fúndicas')], ['Sistema Digestivo', 'Estômago']);
   assert.strictEqual(ctx.ntGlossTituloCurto('Estômago: Pólipos das Glândulas Fúndicas', 'Estômago'), 'Pólipos das Glândulas Fúndicas');
   assert.strictEqual(ctx.ntGlossTituloCurto('Neoplasias Serosas do Pâncreas', 'Pâncreas'), 'Neoplasias Serosas do Pâncreas');
   const est = ctx.ntGlossAgrupaWho('Estômago', [
@@ -43,7 +43,7 @@ test('2.7.4: esôfago, jejuno/íleo, apêndice e cólon/reto saem na ordem da WH
   };
   for (const [org, nomes] of Object.entries(casos)) {
     const lista = nomes.map((n, i) => ({ id: String(i), titulo: `${org}: ${n}` }));
-    for (const p of lista) assert.deepStrictEqual([...ctx.ntGlossClassifica(p.titulo)], ['Trato Gastrointestinal', org], p.titulo);
+    for (const p of lista) assert.deepStrictEqual([...ctx.ntGlossClassifica(p.titulo)], ['Sistema Digestivo', org], p.titulo);
     const g = ctx.ntGlossAgrupaWho(org, lista.slice().reverse());
     assert.deepStrictEqual([...g.map(x => x[0])], ['', 'Tumores epiteliais benignos e precursores', 'Tumores epiteliais malignos'], org);
     assert.deepStrictEqual([...g.flatMap(x => [...x[1]].map(p => p.id))], lista.map(p => p.id), org);
@@ -59,9 +59,10 @@ test('2.8.0: subtítulos do glossário em Title Case (partículas minúsculas), 
   assert.strictEqual(ctx.ntGlossTitulo('Tumores epiteliais malignos'), 'Tumores Epiteliais Malignos');
   assert.strictEqual(ctx.ntGlossTitulo('Tumores exócrinos benignos e precursores'), 'Tumores Exócrinos Benignos e Precursores');
   assert.match(s, /esc\(ntGlossTitulo\(sec\)\)/);
-  assert.match(s, /nt-gloss-en/);
   assert.match(s, /function ntGlossAbasHtml\(\)/);
-  assert.match(s, /Por Órgão \(OMS\)[\s\S]*Por Tema \(Atlas\)/);
+  assert.match(s, /<h1>Glossário das Aulas<\/h1><div class="nt-gloss-seg"/);
+  assert.doesNotMatch(s, /aulas catalogadas/);
+  assert.doesNotMatch(s, /nt-gloss-en/);
 });
 
 test('2.8.0: Voltar de uma aula aberta pelo Glossário/Atlas volta para ele; lateral sem pasta Atlas e com o Glossário na pasta Aulas', () => {
@@ -77,4 +78,11 @@ test('2.8.0: Voltar de uma aula aberta pelo Glossário/Atlas volta para ele; lat
 test('2.8.0: apagar o título inteiro não grava título vazio', () => {
   assert.match(s, /if\(!el\.value\.trim\(\)&&String\(p\.titulo\|\|''\)\.trim\(\)\)return;/);
   assert.match(s, /onblur="ntTituloSai\(this\)"/);
+});
+
+test('2.8.1: título da aula sem o prefixo do órgão no campo (gravado completo), órgão e inglês pequenos acima', () => {
+  assert.match(s, /function ntTituloPartes\(/);
+  assert.match(s, /const novo=ntTituloPartes\(p\)\.prefixo\+el\.value/);
+  assert.match(s, /\$\{esc\(ntTituloVisivel\(NT\.paginaDados\)\)\}<\/textarea>/);
+  assert.match(s, /Sistema Digestivo › /);
 });
