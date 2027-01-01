@@ -1,4 +1,4 @@
-// Pato app 2.8.2 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.8.3 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -6356,13 +6356,20 @@ async function ntAtlasMonta(){
 }
 const NT_GLOSS='glossario-aulas';
 const NT_GLOSS_REGRAS=[
+  ['Sistema Digestivo','Neoplasias Neuroendócrinas',/^(neoplasias )?neuroendocrinas/],
+  ['Sistema Digestivo','Síndromes Tumorais Genéticas',/^sindromes (tumorais )?geneticas/],
+  ['Sistema Digestivo','Tumores Mesenquimais',/^(tumores )?mesenquimais/],
+  ['Sistema Digestivo','Tumores Hematolinfoides',/^(tumores )?hematolinfoides/],
+  ['Sistema Digestivo','Outros Tumores',/^outros tumores/],
+  ['Sistema Digestivo','Canal Anal',/^canal anal|\bcanal anal\b/],
+  ['Sistema Digestivo','Vesícula Biliar e Vias Biliares Extra-hepáticas',/^vesicul|\bvesicula biliar|\bextra-?hepatic/],
   ['Sistema Digestivo','Estômago',/\bestomag|\bgastric|\bfundic|\boxint|\bpilor/],
   ['Sistema Digestivo','Duodeno e Ampola',/\bduoden|\bampol|\bvater/],
   ['Sistema Digestivo','Esôfago',/\besofag|\bbarrett/],
   ['Sistema Digestivo','Jejuno e Íleo',/\bjejun|\bileo\b|\bileal/],
   ['Sistema Digestivo','Apêndice',/\bapendic/],
   ['Sistema Digestivo','Cólon e Reto',/\bcolon\b|\bcolonic|\breto\b|\bretal|\bcolorret|\bintestin/],
-  ['Sistema Digestivo','Fígado e Vias Biliares',/\bfigad|\bhepat|\bchc\b|\bcolangio|\bvesicul|\bbiliar/],
+  ['Sistema Digestivo','Fígado e Vias Biliares Intra-hepáticas',/\bfigad|\bhepat|\bchc\b|\bcolangio|\bbiliar/],
   ['Sistema Digestivo','Pâncreas',/\bpancrea|\bipmn\b|\bmucinos|\bseros/],
   ['Mama','Mama',/\bmama\b|\bmamar|\bfiloid|\bductal|\blobular/],
   ['Ginecopatologia','Ovário',/\bovari/],
@@ -6420,12 +6427,15 @@ const NT_GLOSS_WHO={
     ['Tumores exócrinos benignos e precursores',[/neoplasias?\s+serosas?/,/cisto\s+mucinoso\s+simples/,/\bipmn\b|papilar\s+mucinosa/,/\bmcn\b|cistica\s+mucinosa/]],
     ['Tumores exócrinos malignos',[/adenocarcinoma\s+ductal/,/celulas\s+acinares/,/pancreatoblastoma/,/pseudopapilar/]]
   ],
-  'Fígado e Vias Biliares':[
+  'Fígado e Vias Biliares Intra-hepáticas':[
     ['Tumores epiteliais benignos e precursores',[/adenoma\s+hepatocelular/,/hiperplasia\s+nodular/,/lesoes\s+nodulares/]],
     ['Tumores epiteliais malignos',[/carcinoma\s+hepatocelular|\bchc\b/,/colangiocarcinoma/]]
   ]
 };
-const NT_GLOSS_ORG_ORD=['Esôfago','Estômago','Duodeno e Ampola','Jejuno e Íleo','Apêndice','Cólon e Reto','Fígado e Vias Biliares','Pâncreas','Geral'];
+const NT_GLOSS_ORG_ORD=['Esôfago','Estômago','Duodeno e Ampola','Jejuno e Íleo','Apêndice','Cólon e Reto','Canal Anal','Fígado e Vias Biliares Intra-hepáticas','Vesícula Biliar e Vias Biliares Extra-hepáticas','Pâncreas','Tumores Hematolinfoides','Tumores Mesenquimais','Neoplasias Neuroendócrinas','Outros Tumores','Síndromes Tumorais Genéticas','Geral'];
+// 2.8.3: capítulo da OMS gravado em glossario-aulas.json (org) -> órgão do glossário; vale mais que o título
+const NT_GLOSS_ORG_DADOS=[[/^esofag/,'Esôfago'],[/^estomag/,'Estômago'],[/^duoden|^ampol/,'Duodeno e Ampola'],[/^jejun|^ileo/,'Jejuno e Íleo'],[/^apendic/,'Apêndice'],[/^colon|^colorret|^reto/,'Cólon e Reto'],[/^canal anal|^anus|^anal/,'Canal Anal'],[/^vesicul|extra-?hepatic/,'Vesícula Biliar e Vias Biliares Extra-hepáticas'],[/^figad|intra-?hepatic/,'Fígado e Vias Biliares Intra-hepáticas'],[/^pancrea/,'Pâncreas'],[/hematolinfoide/,'Tumores Hematolinfoides'],[/mesenquim/,'Tumores Mesenquimais'],[/neuroendocrin/,'Neoplasias Neuroendócrinas'],[/^outros tumores/,'Outros Tumores'],[/^sindromes/,'Síndromes Tumorais Genéticas']];
+function ntGlossOrgDados(org){const t=String(org||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();if(!t)return '';for(const [rx,o] of NT_GLOSS_ORG_DADOS)if(rx.test(t))return o;return ''}
 function ntGlossTituloCurto(titulo,org){
   const t=String(titulo||'').trim();
   const n=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -6436,8 +6446,15 @@ function ntGlossTituloCurto(titulo,org){
     'Jejuno e Íleo':['jejuno e ileo','jejuno','ileo'],
     'Apêndice':['apendice'],
     'Cólon e Reto':['colon e reto','colon','intestino'],
-    'Fígado e Vias Biliares':['figado e vias biliares','figado','vias biliares'],
-    'Pâncreas':['pancreas']
+    'Canal Anal':['canal anal','anus'],
+    'Fígado e Vias Biliares Intra-hepáticas':['figado e vias biliares intra-hepaticas','figado e vias biliares','figado','vias biliares intra-hepaticas'],
+    'Vesícula Biliar e Vias Biliares Extra-hepáticas':['vesicula biliar e vias biliares extra-hepaticas','vesicula e vias biliares extra-hepaticas','vesicula biliar e vias biliares','vesicula e vias biliares','vesicula biliar','vesicula','vias biliares extra-hepaticas','vias biliares'],
+    'Pâncreas':['pancreas'],
+    'Tumores Hematolinfoides':['tumores hematolinfoides','hematolinfoides'],
+    'Tumores Mesenquimais':['tumores mesenquimais','mesenquimais'],
+    'Neoplasias Neuroendócrinas':['neoplasias neuroendocrinas','neuroendocrinas'],
+    'Outros Tumores':['outros tumores'],
+    'Síndromes Tumorais Genéticas':['sindromes tumorais geneticas','sindromes geneticas']
   };
   const prefs=mapaPrefixos[org]||[org];
   const tn=n(t);
@@ -6453,7 +6470,13 @@ function ntGlossTituloCurto(titulo,org){
 function ntGlossAgrupaWho(org,lista){
   const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
   const secs=NT_GLOSS_WHO[org];
-  if(!secs)return [['',lista.slice().sort((a,b)=>ntGlossTituloCurto(a.titulo,org).localeCompare(ntGlossTituloCurto(b.titulo,org),'pt-BR'))]];
+  if(!secs){
+    const ordem=Object.keys((window.GLOSS_AULAS&&window.GLOSS_AULAS.paginas)||{}),pos=p=>{const i=ordem.indexOf(p.id);return i<0?1e9:i};
+    const intro=p=>/introducao/.test(norm(p.titulo))?0:1;
+    const ord=lista.slice().sort((a,b)=>intro(a)-intro(b)||pos(a)-pos(b)||ntGlossTituloCurto(a.titulo,org).localeCompare(ntGlossTituloCurto(b.titulo,org),'pt-BR'));
+    const grupos=new Map();for(const p of ord){const g=intro(p)?(ntGlossDados(p.id)?.grupo||''):'';if(!grupos.has(g))grupos.set(g,[]);grupos.get(g).push(p)}
+    return [...grupos.entries()];
+  }
   const usados=new Set(),out=[];
   for(const [nomeSec,regras] of secs){
     const itens=[];
@@ -6474,7 +6497,8 @@ const ntGlossDados=id=>{try{return (window.GLOSS_AULAS&&window.GLOSS_AULAS.pagin
 const NT_GLOSS_MINUSC=new Set(['e','de','do','da','dos','das','em','a','o','as','os','ao','aos','à','às','com','para','por','sem','ou','no','na','nos','nas','um','uma']);
 function ntGlossTitulo(t){return String(t||'').split(/(\s+)/).map((w,i)=>{if(/^\s+$/.test(w)||!w)return w;const l=w.toLocaleLowerCase('pt-BR');if(i>0&&NT_GLOSS_MINUSC.has(l))return l;return w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)}).join('')}
 function ntGlossOnde(p){
-  const d=ntGlossDados(p.id);let r=ntGlossClassifica(p.titulo);
+  const d=ntGlossDados(p.id),od=d&&ntGlossOrgDados(d.org);if(od)return ['Sistema Digestivo',od];
+  let r=ntGlossClassifica(p.titulo);
   if(r[1]==='Geral'&&d&&(d.org||d.titulo)){const r2=ntGlossClassifica(d.org||d.titulo);if(r2[1]!=='Geral')r=r2}
   return r;
 }

@@ -95,3 +95,25 @@ test('2.8.2: nome em inglês pequeno embaixo do título, sem empurrar para o lad
   assert.doesNotMatch(s, /Sistema Digestivo › \$\{/);
   assert.match(css, /\.nt-aula-meta\{flex:0 0 100%/);
 });
+
+test('2.8.3: capítulos novos da OMS (canal anal a síndromes genéticas) no glossário, pela org gravada', () => {
+  const vm = require('vm');
+  const c = { window: {}, String, Object, Map, Set };
+  vm.createContext(c);
+  const trecho = s.slice(s.indexOf('const NT_GLOSS_REGRAS='), s.indexOf('function ntGlossAbasHtml'));
+  vm.runInContext(trecho + ';this.ntGlossOnde=ntGlossOnde;this.ntGlossTituloCurto=ntGlossTituloCurto;this.ORD=NT_GLOSS_ORG_ORD;this.ag=ntGlossAgrupaWho;', c);
+  c.window.GLOSS_AULAS = { paginas: {
+    a: { org: 'Canal anal', titulo: 'x' }, b: { org: 'Vesícula biliar e vias biliares extra-hepáticas' },
+    f: { org: 'Fígado' }, n: { org: 'Neoplasias neuroendócrinas', grupo: 'Neoplasias neuroendócrinas do pâncreas' },
+    n2: { org: 'Neoplasias neuroendócrinas', grupo: 'Neoplasias neuroendócrinas do tubo digestivo' }, g: { org: 'Síndromes tumorais genéticas' } } };
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'a', titulo: 'Canal Anal: Carcinoma' })], ['Sistema Digestivo', 'Canal Anal']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'b', titulo: 'Vesícula e Vias Biliares: Colangiocarcinoma Extra-hepático' })], ['Sistema Digestivo', 'Vesícula Biliar e Vias Biliares Extra-hepáticas']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'f', titulo: 'Carcinoma Hepatocelular Precoce' })], ['Sistema Digestivo', 'Fígado e Vias Biliares Intra-hepáticas']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'n', titulo: 'Neuroendócrinas: Insulinoma' })], ['Sistema Digestivo', 'Neoplasias Neuroendócrinas']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'z', titulo: 'Mesenquimais: Schwannoma' })], ['Sistema Digestivo', 'Tumores Mesenquimais']);
+  assert.strictEqual(c.ntGlossTituloCurto('Vesícula e Vias Biliares: Carcinoma da Vesícula', 'Vesícula Biliar e Vias Biliares Extra-hepáticas'), 'Carcinoma da Vesícula');
+  assert.strictEqual(c.ntGlossTituloCurto('Neuroendócrinas: Insulinoma', 'Neoplasias Neuroendócrinas'), 'Insulinoma');
+  assert.ok(c.ORD.indexOf('Canal Anal') > c.ORD.indexOf('Cólon e Reto') && c.ORD.indexOf('Síndromes Tumorais Genéticas') < c.ORD.indexOf('Geral'));
+  const gr = c.ag('Neoplasias Neuroendócrinas', [{ id: 'n', titulo: 'Neuroendócrinas: Insulinoma' }, { id: 'n2', titulo: 'Neuroendócrinas: Gástricas' }]);
+  assert.deepStrictEqual([...gr.map(x => x[0])], ['Neoplasias neuroendócrinas do pâncreas', 'Neoplasias neuroendócrinas do tubo digestivo']);
+});
