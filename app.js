@@ -1,4 +1,4 @@
-// Pato app 2.8.4 — gerado por build/montar.py a partir do artefato (não editar à mão)
+// Pato app 2.9.0 — gerado por build/montar.py a partir do artefato (não editar à mão)
 // Radio 1.65.0: fila durável unificada em IndexedDB (Notas, Progresso, Semana), reenvio automático,
 // backoff de rate limit/chave, faixa fixa >10 min/erro, detalhes, exportação JSON e beforeunload.
 (function (root) {
@@ -6454,7 +6454,17 @@ function ntGlossTituloCurto(titulo,org){
     'Tumores Mesenquimais':['tumores mesenquimais','mesenquimais'],
     'Neoplasias Neuroendócrinas':['neoplasias neuroendocrinas','neuroendocrinas'],
     'Outros Tumores':['outros tumores'],
-    'Síndromes Tumorais Genéticas':['sindromes tumorais geneticas','sindromes geneticas']
+    'Síndromes Tumorais Genéticas':['sindromes tumorais geneticas','sindromes geneticas'],
+    'Tumores epiteliais: Parte 1':['mama'],
+    'Tumores epiteliais: Parte 2':['mama'],
+    'Tumores fibroepiteliais e hamartomas':['mama'],
+    'Tumores do mamilo':['mamilo','mama'],
+    'Tumores mesenquimais da mama':['mama'],
+    'Tumores hematolinfoides da mama':['mama'],
+    'Tumores da mama masculina':['mama masculina','mama'],
+    'Metástases na mama':['mama'],
+    'Síndromes tumorais genéticas da mama':['sindromes geneticas da mama','mama'],
+    'Mama':['mama masculina','mama','mamilo','sindromes geneticas da mama']
   };
   const prefs=mapaPrefixos[org]||[org];
   const tn=n(t);
@@ -6472,8 +6482,9 @@ function ntGlossAgrupaWho(org,lista){
   const secs=NT_GLOSS_WHO[org];
   if(!secs){
     const ordem=Object.keys((window.GLOSS_AULAS&&window.GLOSS_AULAS.paginas)||{}),pos=p=>{const i=ordem.indexOf(p.id);return i<0?1e9:i};
+    const ordWho=p=>{const o=ntGlossDados(p.id)?.ord;return Number.isFinite(o)?o:1e9};
     const intro=p=>/introducao/.test(norm(p.titulo))?0:1;
-    const ord=lista.slice().sort((a,b)=>intro(a)-intro(b)||pos(a)-pos(b)||ntGlossTituloCurto(a.titulo,org).localeCompare(ntGlossTituloCurto(b.titulo,org),'pt-BR'));
+    const ord=lista.slice().sort((a,b)=>ordWho(a)-ordWho(b)||intro(a)-intro(b)||pos(a)-pos(b)||ntGlossTituloCurto(a.titulo,org).localeCompare(ntGlossTituloCurto(b.titulo,org),'pt-BR'));
     const grupos=new Map();for(const p of ord){const g=intro(p)?(ntGlossDados(p.id)?.grupo||''):'';if(!grupos.has(g))grupos.set(g,[]);grupos.get(g).push(p)}
     return [...grupos.entries()];
   }
@@ -6496,8 +6507,14 @@ function ntGlossAgrupaWho(org,lista){
 const ntGlossDados=id=>{try{return (window.GLOSS_AULAS&&window.GLOSS_AULAS.paginas||{})[id]||null}catch(e){return null}};
 const NT_GLOSS_MINUSC=new Set(['e','de','do','da','dos','das','em','a','o','as','os','ao','aos','à','às','com','para','por','sem','ou','no','na','nos','nas','um','uma']);
 function ntGlossTitulo(t){return String(t||'').split(/(\s+)/).map((w,i)=>{if(/^\s+$/.test(w)||!w)return w;const l=w.toLocaleLowerCase('pt-BR');if(i>0&&NT_GLOSS_MINUSC.has(l))return l;return w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)}).join('')}
+const NT_GLOSS_AREA_ORD=['Sistema Digestivo','Mama'];
 function ntGlossOnde(p){
-  const d=ntGlossDados(p.id),od=d&&ntGlossOrgDados(d.org);if(od)return ['Sistema Digestivo',od];
+  const d=ntGlossDados(p.id);
+  if(d&&d.area&&d.org){
+    const an=String(d.area).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    if(an&&an!=='sistema digestivo'&&an!=='sistema digestorio')return [d.area,d.org];
+  }
+  const od=d&&ntGlossOrgDados(d.org);if(od)return ['Sistema Digestivo',od];
   let r=ntGlossClassifica(p.titulo);
   if(r[1]==='Geral'&&d&&(d.org||d.titulo)){const r2=ntGlossClassifica(d.org||d.titulo);if(r2[1]!=='Geral')r=r2}
   return r;
@@ -6522,11 +6539,20 @@ function ntGlossarioHtml(filtro=''){
     if(!orgs.has(org))orgs.set(org,[]);
     orgs.get(org).push(p);
   }
-  const corpo=[...mapa.entries()].map(([area,orgs])=>{
+  const areaOrd=[...mapa.entries()].sort((a,b)=>{
+    const ia=NT_GLOSS_AREA_ORD.indexOf(a[0]),ib=NT_GLOSS_AREA_ORD.indexOf(b[0]);
+    if(ia>=0&&ib>=0)return ia-ib;if(ia>=0)return -1;if(ib>=0)return 1;
+    if(a[0]==='Outras Áreas')return 1;if(b[0]==='Outras Áreas')return -1;
+    return a[0].localeCompare(b[0],'pt-BR');
+  });
+  const corpo=areaOrd.map(([area,orgs])=>{
     const total=[...orgs.values()].reduce((s,a)=>s+a.length,0);
+    const minOrd=arr=>{let m=1e9;for(const p of arr){const o=ntGlossDados(p.id)?.ord;if(Number.isFinite(o)&&o<m)m=o}return m};
     const orgOrd=[...orgs.entries()].sort((a,b)=>{
       const ia=NT_GLOSS_ORG_ORD.indexOf(a[0]),ib=NT_GLOSS_ORG_ORD.indexOf(b[0]);
       if(ia>=0&&ib>=0)return ia-ib;if(ia>=0)return -1;if(ib>=0)return 1;
+      const oa=minOrd(a[1]),ob=minOrd(b[1]);
+      if(oa!==ob)return oa-ob;
       return a[0].localeCompare(b[0],'pt-BR');
     });
     const sub=orgOrd.map(([org,lista])=>{

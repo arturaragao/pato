@@ -123,3 +123,30 @@ test('2.8.4: glossário usa a largura toda e colunas que se moldam à tela', () 
   assert.match(css, /\.nt\.glossario \.nt-gloss-orgs\{display:block;column-width:300px/);
   assert.match(css, /break-inside:avoid/);
 });
+
+test('2.9.0: grande área Mama vinda de GLOSS_AULAS (mesmo mesenquimal/hematolinfoide) e ordem OMS por ord/grupo', () => {
+  const vm = require('vm');
+  const c = { window: {}, String, Object, Map, Set, Number };
+  vm.createContext(c);
+  const trecho = s.slice(s.indexOf('const NT_GLOSS_REGRAS='), s.indexOf('function ntGlossAbasHtml'));
+  vm.runInContext(trecho + ';this.ntGlossOnde=ntGlossOnde;this.ntGlossTituloCurto=ntGlossTituloCurto;this.ag=ntGlossAgrupaWho;', c);
+  c.window.GLOSS_AULAS = { paginas: {
+    m1: { area: 'Mama', org: 'Tumores mesenquimais da mama', grupo: 'Tumores vasculares', ord: 7061 },
+    m2: { area: 'Mama', org: 'Tumores hematolinfoides da mama', grupo: 'Linfoma', ord: 8070 },
+    m3: { area: 'Mama', org: 'Tumores mesenquimais da mama', grupo: 'Tumores vasculares', ord: 7057 },
+    s1: { area: 'Mama', org: 'Síndromes tumorais genéticas da mama', ord: 11080 },
+    g1: { area: 'Sistema Digestivo', org: 'Esôfago', ord: 2002 }
+  } };
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'm1', titulo: 'Mama: Angiossarcoma Primário' })], ['Mama', 'Tumores mesenquimais da mama']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'm2', titulo: 'Mama: Linfoma BIA-ALCL' })], ['Mama', 'Tumores hematolinfoides da mama']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 's1', titulo: 'Síndromes Genéticas da Mama: BRCA' })], ['Mama', 'Síndromes tumorais genéticas da mama']);
+  assert.deepStrictEqual([...c.ntGlossOnde({ id: 'g1', titulo: 'Esôfago: Papiloma' })], ['Sistema Digestivo', 'Esôfago']);
+  assert.strictEqual(c.ntGlossTituloCurto('Mama: Angiossarcoma Primário', 'Tumores mesenquimais da mama'), 'Angiossarcoma Primário');
+  assert.strictEqual(c.ntGlossTituloCurto('Síndromes Genéticas da Mama: BRCA', 'Síndromes tumorais genéticas da mama'), 'BRCA');
+  const ag = c.ag('Tumores mesenquimais da mama', [
+    { id: 'm1', titulo: 'Mama: Angiossarcoma Primário' },
+    { id: 'm3', titulo: 'Mama: Hemangioma' }
+  ]);
+  assert.strictEqual(ag[0][0], 'Tumores vasculares');
+  assert.deepStrictEqual([...ag[0][1].map(x => x.id)], ['m3', 'm1']);
+});
