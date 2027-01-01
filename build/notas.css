@@ -704,6 +704,7 @@ body.nt-pilha-on .toast,body.nt-pilha-on .nl .nl-toast,body.nt-pilha-on .bcbr-of
 .nt-gloss-chip{min-height:30px;padding:3px 10px;border:1px solid var(--ln);border-radius:999px;background:var(--card2);color:var(--tx);font-size:.78rem;cursor:pointer}
 .nt-gloss-chip.on{border-color:var(--acc,#6f5aa8);font-weight:700}
 .nt-pg-gloss .nt-pg-nome{font-weight:600;display:flex;align-items:center;gap:4px}
-.nt-aula-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 2px;font-size:.78rem;color:var(--mut)}
+.nt-titulo-wrap:has(.nt-aula-meta){flex-wrap:wrap;row-gap:2px}
+.nt-aula-meta{flex:0 0 100%;order:2;margin:0;font-size:15px;line-height:1.3;color:var(--mut);opacity:.85}
 .nt-aula-en{font-style:italic}
 @media (max-width:600px){.nt-gloss-topo .nt-gloss-busca{margin-left:0;flex:1 1 100%}}

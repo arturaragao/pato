@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm');
 const s = fs.readFileSync(__dirname + '/../build/notas.js', 'utf8');
+const css = fs.readFileSync(__dirname + '/../build/notas.css', 'utf8');
 
 test('2.3.1: botão de Glossário das Aulas à esquerda de Renomear pasta somente na pasta Aulas', () => {
   assert.match(s, /const NT_GLOSS='glossario-aulas'/);
@@ -84,5 +85,13 @@ test('2.8.1: título da aula sem o prefixo do órgão no campo (gravado completo
   assert.match(s, /function ntTituloPartes\(/);
   assert.match(s, /const novo=ntTituloPartes\(p\)\.prefixo\+el\.value/);
   assert.match(s, /\$\{esc\(ntTituloVisivel\(NT\.paginaDados\)\)\}<\/textarea>/);
-  assert.match(s, /Sistema Digestivo › /);
+  assert.match(s, /function ntAulaMetaHtml\(/);
+});
+
+test('2.8.2: nome em inglês pequeno embaixo do título, sem empurrar para o lado', () => {
+  assert.match(s, /<\/textarea>\$\{ntAulaMetaHtml\(\)\}/);
+  assert.doesNotMatch(s, /\$\{ntAulaMetaHtml\(\)\}<textarea/);
+  assert.match(s, /insertAdjacentHTML\('afterend',h\)/);
+  assert.doesNotMatch(s, /Sistema Digestivo › \$\{/);
+  assert.match(css, /\.nt-aula-meta\{flex:0 0 100%/);
 });
