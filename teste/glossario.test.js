@@ -117,3 +117,9 @@ test('2.8.3: capítulos novos da OMS (canal anal a síndromes genéticas) no glo
   const gr = c.ag('Neoplasias Neuroendócrinas', [{ id: 'n', titulo: 'Neuroendócrinas: Insulinoma' }, { id: 'n2', titulo: 'Neuroendócrinas: Gástricas' }]);
   assert.deepStrictEqual([...gr.map(x => x[0])], ['Neoplasias neuroendócrinas do pâncreas', 'Neoplasias neuroendócrinas do tubo digestivo']);
 });
+
+test('2.8.4: glossário usa a largura toda e colunas que se moldam à tela', () => {
+  assert.match(css, /\.nt\.glossario \.nt-gloss,\.nt\.glossario \.nt-gloss-abas[^{]*\{max-width:none\}/);
+  assert.match(css, /\.nt\.glossario \.nt-gloss-orgs\{display:block;column-width:300px/);
+  assert.match(css, /break-inside:avoid/);
+});

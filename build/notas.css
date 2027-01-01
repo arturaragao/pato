@@ -708,3 +708,13 @@ body.nt-pilha-on .toast,body.nt-pilha-on .nl .nl-toast,body.nt-pilha-on .bcbr-of
 .nt-aula-meta{flex:0 0 100%;order:2;margin:0;font-size:15px;line-height:1.3;color:var(--mut);opacity:.85}
 .nt-aula-en{font-style:italic}
 @media (max-width:600px){.nt-gloss-topo .nt-gloss-busca{margin-left:0;flex:1 1 100%}}
+/* 2.8.4: Glossário das Aulas e Atlas por Tema usam a largura toda e se moldam à tela (colunas em alvenaria) */
+.nt.glossario .nt-conteudo-main,.nt.atlas-vivo .nt-conteudo-main,.nt.glossario .nt-conteudo #nt_raiz,.nt.atlas-vivo .nt-conteudo #nt_raiz,.nt.atlas-vivo .atl-pag,.nt.glossario .nt-gloss,.nt.glossario .nt-gloss-abas,.nt.atlas-vivo .nt-gloss-abas{max-width:none}
+.nt.glossario .nt-conteudo,.nt.atlas-vivo .nt-conteudo{padding-left:clamp(10px,2.4vw,40px);padding-right:clamp(10px,2.4vw,40px)}
+.nt.glossario .nt-conteudo #nt_raiz{padding-bottom:40px}
+.nt.glossario .nt-gloss-area{padding:14px clamp(10px,1.4vw,18px)}
+.nt.glossario .nt-gloss-orgs{display:block;column-width:300px;column-gap:12px}
+.nt.glossario .nt-gloss-org{display:block;break-inside:avoid;margin:0 0 12px}
+@media (orientation:landscape) and (max-height:520px){.nt.glossario .nt-gloss-orgs{column-width:250px}.nt.glossario .nt-gloss-topo{padding-bottom:6px}}
+@media (max-width:600px){.nt.glossario .nt-gloss-area{padding:10px 8px;border-radius:10px}.nt.glossario .nt-gloss-org{padding:9px 10px}}
+@media (min-width:1800px){.nt.glossario .nt-gloss-orgs{column-width:330px}}
