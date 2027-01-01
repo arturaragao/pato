@@ -30,3 +30,23 @@ test('2.3.1: ntGlossClassifica, ntGlossTituloCurto e ntGlossAgrupaWho seguem ord
   assert.strictEqual(est[1][0], 'Tumores epiteliais benignos e precursores');
   assert.deepStrictEqual([...est[1][1].map(x => x.id)], ['2', '6', '3', '4', '5']);
 });
+
+test('2.7.4: esôfago, jejuno/íleo, apêndice e cólon/reto saem na ordem da WHO, sem "Outros"', () => {
+  const m = s.match(/const NT_GLOSS_REGRAS=\[[\s\S]*?\];\s*function ntGlossClassifica[\s\S]*?function ntGlossAgrupaWho[\s\S]*?\n\}/);
+  const ctx = {};
+  vm.runInNewContext(m[0], ctx);
+  const casos = {
+    'Esôfago': ['Introdução', 'Papiloma Escamoso', 'Metaplasia Epidermoide', 'Displasia Escamosa', 'Displasia de Barrett', 'Adenocarcinoma do Esôfago e da Junção Esofagogástrica', 'Carcinomas Mucoepidermoide, Adenoide Cístico e Adenoescamoso', 'Carcinoma de Células Escamosas', 'Carcinoma Indiferenciado'],
+    'Jejuno e Íleo': ['Introdução', 'Adenoma Convencional', 'Pólipo de Peutz-Jeghers', 'Adenocarcinoma'],
+    'Apêndice': ['Introdução', 'Lesões Serrilhadas', 'Adenoma Mucinoso', 'Adenoma Convencional', 'Neoplasias Mucinosas', 'Adenocarcinoma', 'Adenocarcinoma de Células Caliciformes'],
+    'Cólon e Reto': ['Introdução', 'Pólipos Hiperplásicos', 'Lesões Serrilhadas Sésseis', 'Adenoma Serrilhado Tradicional', 'Polipose Serrilhada', 'Pólipo Juvenil', 'Adenoma Convencional', 'Displasia Associada à Doença Inflamatória Intestinal', 'Carcinoma Colorretal']
+  };
+  for (const [org, nomes] of Object.entries(casos)) {
+    const lista = nomes.map((n, i) => ({ id: String(i), titulo: `${org}: ${n}` }));
+    for (const p of lista) assert.deepStrictEqual([...ctx.ntGlossClassifica(p.titulo)], ['Trato Gastrointestinal', org], p.titulo);
+    const g = ctx.ntGlossAgrupaWho(org, lista.slice().reverse());
+    assert.deepStrictEqual([...g.map(x => x[0])], ['', 'Tumores epiteliais benignos e precursores', 'Tumores epiteliais malignos'], org);
+    assert.deepStrictEqual([...g.flatMap(x => [...x[1]].map(p => p.id))], lista.map(p => p.id), org);
+    assert.strictEqual(ctx.ntGlossTituloCurto(lista[1].titulo, org), nomes[1]);
+  }
+});

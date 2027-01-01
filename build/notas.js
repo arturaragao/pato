@@ -3463,7 +3463,9 @@ const NT_GLOSS_REGRAS=[
   ['Trato Gastrointestinal','Estômago',/\bestomag|\bgastric|\bfundic|\boxint|\bpilor/],
   ['Trato Gastrointestinal','Duodeno e Ampola',/\bduoden|\bampol|\bvater/],
   ['Trato Gastrointestinal','Esôfago',/\besofag|\bbarrett/],
-  ['Trato Gastrointestinal','Intestino e Cólon',/\bcolon|\breto|\bcolorret|\bintestin|\bapendic|\bileo|\bjejun/],
+  ['Trato Gastrointestinal','Jejuno e Íleo',/\bjejun|\bileo\b|\bileal/],
+  ['Trato Gastrointestinal','Apêndice',/\bapendic/],
+  ['Trato Gastrointestinal','Cólon e Reto',/\bcolon\b|\bcolonic|\breto\b|\bretal|\bcolorret|\bintestin/],
   ['Trato Gastrointestinal','Fígado e Vias Biliares',/\bfigad|\bhepat|\bchc\b|\bcolangio|\bvesicul|\bbiliar/],
   ['Trato Gastrointestinal','Pâncreas',/\bpancrea|\bipmn\b|\bmucinos|\bseros/],
   ['Mama','Mama',/\bmama\b|\bmamar|\bfiloid|\bductal|\blobular/],
@@ -3488,6 +3490,26 @@ function ntGlossClassifica(titulo){
   return ['Outras Áreas','Geral'];
 }
 const NT_GLOSS_WHO={
+  'Esôfago':[
+    ['',[/introducao/]],
+    ['Tumores epiteliais benignos e precursores',[/papiloma/,/metaplasia\s+epidermoide/,/displasia\s+escamosa/,/barrett/]],
+    ['Tumores epiteliais malignos',[/:\s*adenocarcinoma/,/mucoepidermoide|adenoide\s+cistico|adenoescamoso/,/celulas\s+escamosas/,/indiferenciado/]]
+  ],
+  'Jejuno e Íleo':[
+    ['',[/introducao/]],
+    ['Tumores epiteliais benignos e precursores',[/adenoma\b/,/peutz/]],
+    ['Tumores epiteliais malignos',[/adenocarcinoma/]]
+  ],
+  'Apêndice':[
+    ['',[/introducao/]],
+    ['Tumores epiteliais benignos e precursores',[/serrilhad/,/adenoma\s+mucinoso/,/adenoma\s+convencional/]],
+    ['Tumores epiteliais malignos',[/neoplasias?\s+mucinosas?/,/:\s*adenocarcinoma(?!\s+de\s+celulas)/,/celulas\s+caliciformes/]]
+  ],
+  'Cólon e Reto':[
+    ['',[/introducao/]],
+    ['Tumores epiteliais benignos e precursores',[/hiperplasic/,/serrilhadas?\s+sess/,/serrilhado\s+tradicional/,/polipose\s+serrilhada/,/juvenil/,/adenoma\s+convencional/,/displasia/]],
+    ['Tumores epiteliais malignos',[/carcinoma/]]
+  ],
   'Estômago':[
     ['',[/introducao/]],
     ['Tumores epiteliais benignos e precursores',[/polipos?\s+das\s+glandulas\s+fundicas/,/polipos?\s+hiperplasic/,/displasia\s+gastrica/,/adenoma\s+da\s+glandula\s+pilorica/,/adenoma\s+da\s+glandula\s+oxintica/]],
@@ -3507,7 +3529,7 @@ const NT_GLOSS_WHO={
     ['Tumores epiteliais malignos',[/carcinoma\s+hepatocelular|\bchc\b/,/colangiocarcinoma/]]
   ]
 };
-const NT_GLOSS_ORG_ORD=['Esôfago','Estômago','Duodeno e Ampola','Intestino e Cólon','Fígado e Vias Biliares','Pâncreas','Geral'];
+const NT_GLOSS_ORG_ORD=['Esôfago','Estômago','Duodeno e Ampola','Jejuno e Íleo','Apêndice','Cólon e Reto','Fígado e Vias Biliares','Pâncreas','Geral'];
 function ntGlossTituloCurto(titulo,org){
   const t=String(titulo||'').trim();
   const n=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -3515,7 +3537,9 @@ function ntGlossTituloCurto(titulo,org){
     'Estômago':['estomago'],
     'Duodeno e Ampola':['duodeno e ampola','duodeno','ampola'],
     'Esôfago':['esofago'],
-    'Intestino e Cólon':['intestino e colon','colon e reto','colon','intestino'],
+    'Jejuno e Íleo':['jejuno e ileo','jejuno','ileo'],
+    'Apêndice':['apendice'],
+    'Cólon e Reto':['colon e reto','colon','intestino'],
     'Fígado e Vias Biliares':['figado e vias biliares','figado','vias biliares'],
     'Pâncreas':['pancreas']
   };
